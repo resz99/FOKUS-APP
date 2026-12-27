@@ -4,6 +4,7 @@ import { todayKey, diffDays, weekStart, weekDays, addDays, fmtDate } from './dat
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const round1 = (v) => Math.round(v * 10) / 10;
+const desimal = (v) => String(round1(v)).replace('.', ',');
 
 export function postedInGoal(goal, contents) {
   return contents.filter(
@@ -68,9 +69,9 @@ function analyzeCount(goal, data, today) {
 }
 
 function realismCount(perDay) {
-  if (perDay > 4) return { realism: 'unrealistic', realismMsg: `Butuh ±${round1(perDay)}/hari — sangat berat. Pertimbangkan menurunkan jumlah atau memundurkan deadline.` };
-  if (perDay > 2.5) return { realism: 'challenging', realismMsg: `Butuh ±${round1(perDay)}/hari — menantang, pastikan produksi dibantu sistem/batching.` };
-  return { realism: 'ok', realismMsg: `Ritme yang dibutuhkan ±${round1(perDay * 7)}/minggu.` };
+  if (perDay > 4) return { realism: 'unrealistic', realismMsg: `Butuh sekitar ${desimal(perDay)} per hari, dan itu sangat berat. Coba turunkan jumlahnya atau mundurkan tenggatnya.` };
+  if (perDay > 2.5) return { realism: 'challenging', realismMsg: `Butuh sekitar ${desimal(perDay)} per hari. Coba produksi beberapa sekaligus dalam satu sesi.` };
+  return { realism: 'ok', realismMsg: `Butuh sekitar ${desimal(perDay * 7)} per minggu.` };
 }
 
 function analyzeWeight(goal, data, today) {
@@ -98,9 +99,9 @@ function analyzeWeight(goal, data, today) {
 
 function realismWeight(perWeek, need, fromKey) {
   const suggest = addDays(fromKey, Math.ceil(need / 0.75) * 7);
-  if (perWeek > 1) return { realism: 'unrealistic', realismMsg: `Butuh ${round1(perWeek)} kg/minggu — melebihi batas aman (0,5–1 kg/minggu). Saran deadline: ${fmtDate(suggest)}.`, suggestDeadline: suggest };
-  if (perWeek > 0.75) return { realism: 'challenging', realismMsg: `Butuh ${round1(perWeek)} kg/minggu — masih aman tapi ketat. Jaga pola makan & tidur.` };
-  return { realism: 'ok', realismMsg: `Butuh ±${round1(perWeek)} kg/minggu — dalam batas aman.` };
+  if (perWeek > 1) return { realism: 'unrealistic', realismMsg: `Butuh ${desimal(perWeek)} kg per minggu, melebihi batas aman 0,5 sampai 1 kg. Tenggat yang disarankan: ${fmtDate(suggest)}.`, suggestDeadline: suggest };
+  if (perWeek > 0.75) return { realism: 'challenging', realismMsg: `Butuh ${desimal(perWeek)} kg per minggu. Masih aman tapi ketat, jadi jaga pola makan dan tidur.` };
+  return { realism: 'ok', realismMsg: `Butuh sekitar ${desimal(perWeek)} kg per minggu, dalam batas aman.` };
 }
 
 function analyzeWeekly(goal, data, today) {
@@ -122,9 +123,9 @@ function analyzeWeekly(goal, data, today) {
   const done = remainingMin === 0 && remainingStr === 0;
   const expected = (tMin * dayIdx) / 7;
   const status = done ? 'done' : wk.minutes >= expected ? 'ontrack' : 'behind';
-  let realism = 'ok', realismMsg = 'Sesuai anjuran WHO (150–300 menit/minggu + latihan otot 2x).';
-  if (tMin > 600) { realism = 'challenging'; realismMsg = 'Lebih dari 10 jam/minggu — rawan cedera/kelelahan bila belum terbiasa.'; }
-  else if (tMin < 150) { realism = 'challenging'; realismMsg = 'Di bawah anjuran minimum WHO (150 menit/minggu).'; }
+  let realism = 'ok', realismMsg = 'Sesuai anjuran WHO: 150–300 menit per minggu, ditambah latihan otot 2x.';
+  if (tMin > 600) { realism = 'challenging'; realismMsg = 'Lebih dari 10 jam per minggu, rawan cedera dan kelelahan kalau belum terbiasa.'; }
+  else if (tMin < 150) { realism = 'challenging'; realismMsg = 'Di bawah anjuran minimum WHO, yaitu 150 menit per minggu.'; }
   return {
     kind: 'weekly', minutes: wk.minutes, strength: wk.strength, targetMin: tMin, targetStr: tStr, pct,
     remainingMin, remainingStr, daysLeft, perDay: Math.ceil(remainingMin / daysLeft), streak, status, realism, realismMsg,
@@ -132,9 +133,9 @@ function analyzeWeekly(goal, data, today) {
 }
 
 export const STATUS_LABEL = {
-  ontrack: 'On-track',
+  ontrack: 'Sesuai jadwal',
   behind: 'Tertinggal',
   done: 'Tercapai',
   notstarted: 'Belum mulai',
-  ended: 'Lewat deadline',
+  ended: 'Lewat tenggat',
 };

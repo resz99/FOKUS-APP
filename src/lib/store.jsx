@@ -7,13 +7,14 @@ const DataCtx = createContext(null);
 
 export function DataProvider({ backend, children }) {
   const [data, setData] = useState(() => Object.fromEntries(COLLECTIONS.map((c) => [c, null])));
+  const [loadError, setLoadError] = useState(null);
 
   useEffect(() => {
     const unsubs = COLLECTIONS.map((name) =>
       backend.subscribe(
         name,
         (items) => setData((d) => ({ ...d, [name]: items })),
-        (err) => toast('Gagal memuat data: ' + err.message, 'error'),
+        (err) => { setLoadError(err.message); toast('Gagal memuat data: ' + err.message, 'error'); },
       ),
     );
     // Buat target awal saat pertama kali dipakai
@@ -51,6 +52,7 @@ export function DataProvider({ backend, children }) {
     const days = Object.fromEntries(get('days').map((d) => [d.id, d]));
     return {
       loading,
+      loadError,
       goals: get('goals').filter((g) => !g.archived).sort((a, b) => (a.order || 0) - (b.order || 0)),
       archivedGoals: get('goals').filter((g) => g.archived),
       contents: get('contents'),
@@ -62,7 +64,7 @@ export function DataProvider({ backend, children }) {
       strava: get('meta').find((m) => m.id === 'strava') || null,
       api,
     };
-  }, [data, api]);
+  }, [data, loadError, api]);
 
   return <DataCtx.Provider value={value}>{children}</DataCtx.Provider>;
 }

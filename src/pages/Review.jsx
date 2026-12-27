@@ -2,22 +2,23 @@ import { useState } from 'react';
 import { useData, saveDay } from '../lib/store.jsx';
 import { todayKey, addDays, fmtShort, fmtLong, weekStart, weekDays, HARI_PENDEK, dayOfWeek } from '../lib/dates.js';
 import { DELAY_REASONS, ACCOUNTS, ACCOUNT_KEYS } from '../lib/constants.js';
-import { Card, Empty, Field, toast } from '../components/ui.jsx';
+import { AccountMarker, Chip, Empty, Field, FieldGroup, Section, toast, num } from '../components/ui.jsx';
 import { BarChart } from '../components/Charts.jsx';
 
-const SCORE_EMOJI = ['', '😞', '😕', '😐', '🙂', '🔥'];
+const SCORE_LABEL = ['', 'Berat', 'Kurang', 'Cukup', 'Baik', 'Hebat'];
 
 export default function Review() {
-  const data = useData();
   const today = todayKey();
   const [date, setDate] = useState(today);
   return (
     <div className="page">
       <div className="page-head">
-        <h1>Evaluasi</h1>
-        <p className="muted">1 menit setiap malam. Jujur saja, ini untukmu sendiri.</p>
+        <div>
+          <h1>Evaluasi</h1>
+          <p>Satu menit setiap malam. Jujur saja, ini untukmu sendiri.</p>
+        </div>
       </div>
-      <div className="grid">
+      <div className="columns review">
         <EvalForm key={date} date={date} setDate={setDate} today={today} />
         <WeekStats today={today} />
         <ContentWeeks today={today} />
@@ -35,9 +36,10 @@ function EvalForm({ date, setDate, today }) {
   const pr = (day.priorities || []).filter((p) => p.text);
   const postedToday = contents.filter((c) => c.status === 'posted' && c.postedDate === date);
   const tasksDone = tasks.filter((t) => t.type === 'once' && t.done && t.doneDate === date);
+  const perAccount = ACCOUNT_KEYS.map((k) => [ACCOUNTS[k].label, postedToday.filter((c) => c.account === k).length]).filter(([, n]) => n);
   const autoSummary = [
-    pr.length ? `Prioritas: ${pr.filter((p) => p.done).length}/${pr.length} selesai` : null,
-    postedToday.length ? `Konten diposting: ${ACCOUNT_KEYS.map((k) => { const n = postedToday.filter((c) => c.account === k).length; return n ? `${ACCOUNTS[k].label} ${n}` : null; }).filter(Boolean).join(', ')}` : 'Konten diposting: 0',
+    pr.length ? `Prioritas selesai: ${pr.filter((p) => p.done).length} dari ${pr.length}` : null,
+    `Konten diposting: ${perAccount.length ? perAccount.map(([label, n]) => `${label} ${n}`).join(', ') : 0}`,
     tasksDone.length ? `Tugas selesai: ${tasksDone.length}` : null,
   ].filter(Boolean);
 
@@ -46,11 +48,11 @@ function EvalForm({ date, setDate, today }) {
     postponed: ev.postponed || '',
     reasons: ev.reasons || [],
     score: ev.score || 0,
-    tomorrow: ev.tomorrow || ['', '', ''],
+    tomorrow: [0, 1, 2].map((i) => ev.tomorrow?.[i] || ''),
   });
 
   const save = () => {
-    if (!f.score) return toast('Beri skor hari ini (1–5)', 'error');
+    if (!f.score) return toast('Beri skor hari ini, 1 sampai 5', 'error');
     const tomorrowList = f.tomorrow.map((t) => t.trim()).filter(Boolean).slice(0, 3);
     saveDay(api, days, date, { evaluation: { ...f, tomorrow: tomorrowList, savedAt: Date.now() } });
     // Rencana besok langsung jadi 3 prioritas besok (bila belum diisi)
@@ -59,39 +61,42 @@ function EvalForm({ date, setDate, today }) {
     if (tomorrowList.length && !(nextDay.priorities || []).some((p) => p.text)) {
       saveDay(api, days, next, { priorities: tomorrowList.map((text) => ({ text, done: false })) });
     }
-    toast('Evaluasi tersimpan. Istirahat yang cukup ya 🌙', 'success');
+    toast('Evaluasi tersimpan. Selamat istirahat.', 'success');
   };
   return (
-    <Card title={date === today ? 'Evaluasi Hari Ini' : `Evaluasi ${fmtLong(date)}`} className="card-wide"
-      action={<input type="date" className="date-compact" value={date} max={today} onChange={(e) => setDate(e.target.value || today)} />}>
-      <div className="auto-summary">{autoSummary.map((s) => <span key={s}>{s}</span>)}</div>
-      <Field label="Skor hari ini">
+    <Section title={date === today ? 'Hari ini' : fmtLong(date)} className="s-form"
+      action={<input type="date" className="date-compact" aria-label="Tanggal evaluasi" value={date} max={today} onChange={(e) => setDate(e.target.value || today)} />}>
+      <p className="meta">{autoSummary.map((s) => <span key={s}>{s}</span>)}</p>
+      <FieldGroup label="Skor hari ini">
         <div className="score-row">
           {[1, 2, 3, 4, 5].map((s) => (
-            <button key={s} type="button" className={f.score === s ? 'score active' : 'score'} onClick={() => setF((x) => ({ ...x, score: s }))}>
-              <span>{SCORE_EMOJI[s]}</span><small>{s}</small>
+            <button key={s} type="button" className="score" aria-pressed={f.score === s} onClick={() => setF((x) => ({ ...x, score: s }))}>
+              {s}<small>{SCORE_LABEL[s]}</small>
             </button>
           ))}
         </div>
-      </Field>
+      </FieldGroup>
       <Field label="Apa yang berhasil diselesaikan?"><textarea rows="2" value={f.done} onChange={(e) => setF((x) => ({ ...x, done: e.target.value }))} /></Field>
       <Field label="Apa yang tertunda?"><textarea rows="2" value={f.postponed} onChange={(e) => setF((x) => ({ ...x, postponed: e.target.value }))} /></Field>
-      <Field label="Kenapa tertunda?">
+      <FieldGroup label="Kenapa tertunda?">
         <div className="chips">
           {DELAY_REASONS.map((r) => (
-            <button key={r} type="button" className={f.reasons.includes(r) ? 'chip active' : 'chip'}
-              onClick={() => setF((x) => ({ ...x, reasons: x.reasons.includes(r) ? x.reasons.filter((y) => y !== r) : [...x.reasons, r] }))}>{r}</button>
+            <Chip key={r} active={f.reasons.includes(r)}
+              onClick={() => setF((x) => ({ ...x, reasons: x.reasons.includes(r) ? x.reasons.filter((y) => y !== r) : [...x.reasons, r] }))}>{r}</Chip>
           ))}
         </div>
-      </Field>
-      <Field label="3 prioritas untuk besok" hint="Otomatis menjadi “3 Prioritas Hari Ini” besok pagi">
+      </FieldGroup>
+      <FieldGroup label="3 prioritas untuk besok" hint="Besok pagi langsung muncul di halaman Hari ini.">
         {f.tomorrow.map((t, i) => (
-          <input key={i} className="prio-input" value={t} placeholder={`Prioritas ${i + 1}`}
-            onChange={(e) => setF((x) => ({ ...x, tomorrow: x.tomorrow.map((y, j) => (j === i ? e.target.value : y)) }))} />
+          <div key={i} className="numbered-input">
+            <span aria-hidden="true">{i + 1}</span>
+            <input value={t} aria-label={`Prioritas besok ${i + 1}`}
+              onChange={(e) => setF((x) => ({ ...x, tomorrow: x.tomorrow.map((y, j) => (j === i ? e.target.value : y)) }))} />
+          </div>
         ))}
-      </Field>
-      <div className="actions"><button className="btn btn-primary" onClick={save}>{ev.savedAt ? 'Perbarui evaluasi' : 'Simpan evaluasi'}</button></div>
-    </Card>
+      </FieldGroup>
+      <div className="actions"><button type="button" className="btn btn-primary" onClick={save}>{ev.savedAt ? 'Perbarui evaluasi' : 'Simpan evaluasi'}</button></div>
+    </Section>
   );
 }
 
@@ -102,34 +107,49 @@ function WeekStats({ today }) {
   const prDone = wd.reduce((s, k) => s + (days[k]?.priorities || []).filter((p) => p.done).length, 0);
   const prTotal = wd.reduce((s, k) => s + (days[k]?.priorities || []).filter((p) => p.text).length, 0);
   const filled = wd.filter((k) => days[k]?.evaluation).length;
-  const avg = filled ? Math.round((scores.reduce((s, x) => s + x.value, 0) / filled) * 10) / 10 : 0;
+  const avg = filled ? scores.reduce((s, x) => s + x.value, 0) / filled : 0;
   return (
-    <Card title="Minggu Ini">
-      <div className="stat-row">
-        <div><div className="stat">{avg || '—'}</div><div className="muted small">rata-rata skor</div></div>
-        <div><div className="stat">{prDone}/{prTotal}</div><div className="muted small">prioritas selesai</div></div>
-        <div><div className="stat">{filled}/7</div><div className="muted small">hari dievaluasi</div></div>
-      </div>
-      <BarChart data={scores} height={120} />
-    </Card>
+    <Section title="Skor minggu ini">
+      {filled > 0
+        ? <BarChart data={scores} height={136} label="Skor evaluasi per hari, minggu ini" />
+        : <Empty>Belum ada skor minggu ini. Grafiknya muncul setelah evaluasi pertama.</Empty>}
+      <dl className="facts">
+        <div><dt>Rata-rata skor</dt><dd>{filled ? num(avg) : 'Belum ada'}</dd></div>
+        <div><dt>Prioritas selesai</dt><dd>{prDone} dari {prTotal}</dd></div>
+        <div><dt>Hari dievaluasi</dt><dd>{filled} dari 7</dd></div>
+      </dl>
+    </Section>
   );
 }
 
 function ContentWeeks({ today }) {
   const { contents } = useData();
-  const weeks = Array.from({ length: 8 }, (_, i) => addDays(weekStart(today), -7 * (7 - i)));
-  const data = weeks.map((s) => {
+  const data = Array.from({ length: 8 }, (_, i) => {
+    const s = addDays(weekStart(today), -7 * (7 - i));
     const e = addDays(s, 6);
     const inWeek = contents.filter((c) => c.status === 'posted' && c.postedDate >= s && c.postedDate <= e);
-    return { label: fmtShort(s).replace(' ', ' '), value: ACCOUNT_KEYS.map((k) => inWeek.filter((c) => c.account === k).length) };
+    return { label: fmtShort(s), value: ACCOUNT_KEYS.map((k) => inWeek.filter((c) => c.account === k).length), highlight: i === 7 };
   });
   return (
-    <Card title="Konten per Minggu">
-      <BarChart data={data} colors={ACCOUNT_KEYS.map((k) => ACCOUNTS[k].color)} />
-      <p className="legend small muted">{ACCOUNT_KEYS.map((k) => <span key={k}><span className="dot" style={{ background: ACCOUNTS[k].color }} /> {ACCOUNTS[k].label}</span>)}</p>
-    </Card>
+    <Section title="Konten per minggu">
+      {data.some((d) => d.value.some((v) => v > 0)) ? (
+        <>
+          <BarChart data={data} colors={ACCOUNT_KEYS.map((k) => ACCOUNTS[k].color)} label="Konten diposting per minggu, 8 minggu terakhir" />
+          <p className="legend">{ACCOUNT_KEYS.map((k) => <span key={k}><AccountMarker account={k} /> {ACCOUNTS[k].label}</span>)}</p>
+        </>
+      ) : <Empty>Belum ada konten diposting dalam 8 minggu ini.</Empty>}
+    </Section>
   );
 }
+
+const TIPS = {
+  Lupa: 'Pastikan notifikasi aktif dan isi 3 prioritas tiap pagi.',
+  Menunda: 'Mulai dengan langkah 5 menit saja. Tugas yang ditunda 3x bisa dipecah di halaman Hari ini.',
+  'Terlalu banyak tugas': 'Batasi ke 3 prioritas. Tunda atau hapus yang tidak berdampak ke target.',
+  Capek: 'Cek jam tidur dan olahragamu minggu ini.',
+  'Ada urusan mendadak': 'Sisakan 1 sampai 2 jam kosong di jadwal harian.',
+  Lainnya: 'Tulis detailnya di kolom “Apa yang tertunda?” supaya polanya terlihat.',
+};
 
 function Reasons({ today }) {
   const { days } = useData();
@@ -139,28 +159,19 @@ function Reasons({ today }) {
     if (d.date >= from && d.evaluation?.reasons) d.evaluation.reasons.forEach((r) => { counts[r] = (counts[r] || 0) + 1; });
   });
   const list = Object.entries(counts).sort((a, b) => b[1] - a[1]);
-  const top = list[0]?.[0];
-  const TIPS = {
-    Lupa: 'Pastikan notifikasi aktif & isi 3 prioritas tiap pagi.',
-    Menunda: 'Mulai dengan langkah 5 menit saja. Fitur “pecah tugas” ada di halaman Hari Ini.',
-    'Terlalu banyak tugas': 'Batasi 3 prioritas. Tunda/hapus yang tidak berdampak ke target.',
-    Capek: 'Cek jam tidur & olahraga. Energi = bahan bakar produktivitas.',
-    'Ada urusan mendadak': 'Sisakan “buffer” 1–2 jam kosong di jadwal harian.',
-    Lainnya: 'Tulis detailnya di kolom “tertunda” agar polanya terlihat.',
-  };
   return (
-    <Card title="Penyebab Tertunda (30 hari)">
-      {!list.length ? <Empty>Belum ada data. Isi evaluasi malam agar polanya terlihat.</Empty> : (
+    <Section title="Penyebab tertunda, 30 hari terakhir">
+      {!list.length ? <Empty>Belum ada data. Isi evaluasi malam supaya polanya terlihat.</Empty> : (
         <>
           <ul className="bars">
             {list.map(([r, n]) => (
-              <li key={r}><span className="grow">{r}</span><span className="bar-inline" style={{ width: `${(n / list[0][1]) * 60}%` }} /><b>{n}</b></li>
+              <li key={r}><span>{r}</span><i style={{ transform: `scaleX(${n / list[0][1]})` }} /><b>{n}</b></li>
             ))}
           </ul>
-          <p className="small tip-box">💡 Paling sering: <b>{top}</b>. {TIPS[top]}</p>
+          <p className="note">{TIPS[list[0][0]]}</p>
         </>
       )}
-    </Card>
+    </Section>
   );
 }
 
@@ -168,17 +179,20 @@ function History({ today, onOpen }) {
   const { days } = useData();
   const list = Object.values(days).filter((d) => d.evaluation && d.date < today).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 14);
   return (
-    <Card title="Riwayat Evaluasi">
-      {!list.length ? <Empty>Belum ada riwayat.</Empty> : (
-        <ul className="plainlist">
+    <Section title="Evaluasi sebelumnya">
+      {!list.length ? <Empty>Belum ada evaluasi sebelum hari ini.</Empty> : (
+        <ul className="rows">
           {list.map((d) => (
-            <li key={d.date} className="clickable" onClick={() => { onOpen(d.date); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>
-              <span>{SCORE_EMOJI[d.evaluation.score]}</span>
-              <span className="grow">{fmtShort(d.date)} <span className="muted small truncate">{d.evaluation.done}</span></span>
+            <li key={d.date}>
+              <span className="row-date">{fmtShort(d.date)}</span>
+              <button type="button" className="row-main" onClick={() => { onOpen(d.date); window.scrollTo(0, 0); }}>
+                <span className="row-title">{d.evaluation.score} {SCORE_LABEL[d.evaluation.score]}</span>
+                {d.evaluation.done && <span className="meta"><span className="clip">{d.evaluation.done}</span></span>}
+              </button>
             </li>
           ))}
         </ul>
       )}
-    </Card>
+    </Section>
   );
 }

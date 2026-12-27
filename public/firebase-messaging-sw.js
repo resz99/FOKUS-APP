@@ -1,5 +1,5 @@
 /* Service worker Fokus: notifikasi push (Firebase Cloud Messaging) + cache offline. */
-const CACHE = 'fokus-v1';
+const CACHE = 'fokus-v2';
 const params = new URL(self.location).searchParams;
 const config = (() => { try { return JSON.parse(params.get('config') || 'null'); } catch { return null; } })();
 

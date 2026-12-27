@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Modal, Field, toast } from './ui.jsx';
+import { Chip, Field, FieldGroup, Modal, toast } from './ui.jsx';
 import { useData } from '../lib/store.jsx';
 import { ACCOUNTS, ACCOUNT_KEYS } from '../lib/constants.js';
 import { todayKey } from '../lib/dates.js';
@@ -12,7 +12,16 @@ export function AccountSelect({ value, onChange }) {
   );
 }
 
-// Tandai konten "Sudah Posting" (dari ide yang ada, atau langsung baru)
+function SaveFooter({ onClose, onSave }) {
+  return (
+    <>
+      <button type="button" className="btn btn-plain" onClick={onClose}>Batal</button>
+      <button type="button" className="btn btn-primary" onClick={onSave}>Simpan</button>
+    </>
+  );
+}
+
+// Tandai konten sudah diposting (dari ide yang ada, atau langsung baru)
 export function PostModal({ account = 'pmo', item, onClose }) {
   const { api } = useData();
   const [f, setF] = useState({
@@ -33,27 +42,26 @@ export function PostModal({ account = 'pmo', item, onClose }) {
     };
     if (item) api.update('contents', item.id, data);
     else api.add('contents', { ...data, notes: '', scheduledDate: null });
-    toast(`✓ Konten ${ACCOUNTS[f.account].label} tercatat`, 'success');
+    toast(`Konten ${ACCOUNTS[f.account].label} tercatat`, 'success');
     onClose();
   };
   return (
-    <Modal title="Catat Sudah Posting" onClose={onClose}
-      footer={<><button className="btn" onClick={onClose}>Batal</button><button className="btn btn-primary" onClick={save}>Simpan</button></>}>
+    <Modal title="Catat posting" onClose={onClose} footer={<SaveFooter onClose={onClose} onSave={save} />}>
       <Field label="Akun"><AccountSelect value={f.account} onChange={(v) => setF((x) => ({ ...x, account: v, platforms: ACCOUNTS[v].platforms.slice(0, 2) }))} /></Field>
-      <Field label="Judul / topik"><input value={f.title} onChange={(e) => set('title')(e.target.value)} placeholder="mis. Tips manajemen risiko proyek" autoFocus /></Field>
-      <Field label="Link postingan" hint="Opsional, tapi berguna untuk arsip"><input value={f.link} onChange={(e) => set('link')(e.target.value)} placeholder="https://…" inputMode="url" /></Field>
+      <Field label="Judul atau topik"><input value={f.title} onChange={(e) => set('title')(e.target.value)} placeholder="mis. Tips manajemen risiko proyek" autoFocus={!item} /></Field>
+      <Field label="Tautan postingan (opsional)"><input value={f.link} onChange={(e) => set('link')(e.target.value)} placeholder="https://" inputMode="url" /></Field>
       <div className="row2">
         <Field label="Tanggal posting"><input type="date" value={f.postedDate} onChange={(e) => set('postedDate')(e.target.value)} /></Field>
-        <Field label="Views" hint="Opsional"><input type="number" min="0" value={f.views} onChange={(e) => set('views')(e.target.value)} placeholder="—" /></Field>
+        <Field label="Tayangan (opsional)"><input type="number" inputMode="numeric" min="0" value={f.views} onChange={(e) => set('views')(e.target.value)} /></Field>
       </div>
-      <Field label="Diposting di" hint="Satu konten di beberapa platform tetap dihitung 1">
+      <FieldGroup label="Diposting di" hint="Satu konten di beberapa platform tetap dihitung satu.">
         <div className="chips">
           {plats.map((p) => (
-            <button type="button" key={p} className={f.platforms.includes(p) ? 'chip active' : 'chip'}
-              onClick={() => set('platforms')(f.platforms.includes(p) ? f.platforms.filter((x) => x !== p) : [...f.platforms, p])}>{p}</button>
+            <Chip key={p} active={f.platforms.includes(p)}
+              onClick={() => set('platforms')(f.platforms.includes(p) ? f.platforms.filter((x) => x !== p) : [...f.platforms, p])}>{p}</Chip>
           ))}
         </div>
-      </Field>
+      </FieldGroup>
     </Modal>
   );
 }
@@ -75,12 +83,11 @@ export function IdeaModal({ account = 'pmo', item, onClose }) {
     onClose();
   };
   return (
-    <Modal title={item ? 'Edit Ide Konten' : 'Ide Konten Baru'} onClose={onClose}
-      footer={<><button className="btn" onClick={onClose}>Batal</button><button className="btn btn-primary" onClick={save}>Simpan</button></>}>
+    <Modal title={item ? 'Ubah ide konten' : 'Tambah ide konten'} onClose={onClose} footer={<SaveFooter onClose={onClose} onSave={save} />}>
       <Field label="Akun"><AccountSelect value={f.account} onChange={(v) => setF((x) => ({ ...x, account: v }))} /></Field>
-      <Field label="Judul / topik"><input value={f.title} onChange={set('title')} placeholder="mis. 5 KPI wajib untuk PMO" autoFocus /></Field>
-      <Field label="Catatan" hint="Format (reels/carousel/motion graphic), poin-poin, referensi"><textarea rows="4" value={f.notes} onChange={set('notes')} /></Field>
-      <Field label="Jadwal posting" hint="Kosongkan bila masih sekadar ide"><input type="date" value={f.scheduledDate} onChange={set('scheduledDate')} /></Field>
+      <Field label="Judul atau topik"><input value={f.title} onChange={set('title')} placeholder="mis. 5 KPI wajib untuk PMO" autoFocus={!item} /></Field>
+      <Field label="Catatan" hint="Format, poin-poin, atau referensi."><textarea rows="4" value={f.notes} onChange={set('notes')} /></Field>
+      <Field label="Jadwal posting" hint="Kosongkan kalau masih sekadar ide."><input type="date" value={f.scheduledDate} onChange={set('scheduledDate')} /></Field>
     </Modal>
   );
 }

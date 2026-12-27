@@ -12,6 +12,7 @@
     "prebuild": "node scripts/copy-ocr-assets.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/instrument-sans": "^6.0.0",
     "@tesseract.js-data/eng": "^1.0.0",
     "firebase": "10.14.1",
     "leaflet": "^1.9.4",

@@ -42,6 +42,12 @@ export function fmtLong(key) {
   const d = fromKey(key);
   return `${HARI[d.getDay()]}, ${d.getDate()} ${BULAN[d.getMonth()]} ${d.getFullYear()}`;
 }
+export const fmtTime = (hm) => (hm ? hm.replace(':', '.') : '');
+export function fmtDays(days = []) {
+  if (days.length === 7) return 'Setiap hari';
+  const seninDulu = [...days].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7));
+  return `Setiap ${seninDulu.map((d) => HARI_PENDEK[d]).join(', ')}`;
+}
 export function dayOfWeek(key) {
   return fromKey(key).getDay();
 }

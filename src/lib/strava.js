@@ -30,5 +30,5 @@ export function handleStravaCallback(api, toast) {
     return toast('Izin "lihat aktivitas" belum dicentang. Coba sambungkan lagi dan centang semua izin.', 'error');
   }
   api.put('meta', 'strava', { status: 'pending', code, scope, requestedAt: Date.now(), syncFrom: STRAVA_SYNC_FROM });
-  toast('Strava diizinkan ✓ Data akan masuk dalam ±5–15 menit.', 'success');
+  toast('Strava diizinkan. Data masuk dalam 5 sampai 15 menit.', 'success');
 }

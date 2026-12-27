@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { useData } from '../lib/store.jsx';
 import { ACCOUNTS, ACCOUNT_KEYS } from '../lib/constants.js';
-import { todayKey, fmtShort, toKey, HARI_PENDEK } from '../lib/dates.js';
-import { Card, Empty, Segmented } from '../components/ui.jsx';
+import { todayKey, fmtLong, fmtShort, toKey, HARI_PENDEK } from '../lib/dates.js';
+import { AccountMarker, Empty, Section, Segmented } from '../components/ui.jsx';
+import { IconClose, IconNext, IconPrev } from '../components/icons.jsx';
 import { PostModal, IdeaModal } from '../components/ContentForms.jsx';
 
 export default function Content() {
@@ -11,77 +12,81 @@ export default function Content() {
   const [view, setView] = useState('ide');
   const [modal, setModal] = useState(null); // {type:'idea'|'post', item?}
   const today = todayKey();
-  const mine = contents.filter((c) => acc === 'semua' || c.account === acc);
+  const all = acc === 'semua';
+  const mine = contents.filter((c) => all || c.account === acc);
   const ideas = mine.filter((c) => c.status === 'idea').sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   const scheduled = mine.filter((c) => c.status === 'scheduled').sort((a, b) => a.scheduledDate.localeCompare(b.scheduledDate));
   const posted = mine.filter((c) => c.status === 'posted').sort((a, b) => b.postedDate.localeCompare(a.postedDate));
-  const accForNew = acc === 'semua' ? 'pmo' : acc;
+  const accForNew = all ? 'pmo' : acc;
+  const row = (c) => (
+    <ContentRow key={c.id} c={c} today={today} showAcc={all}
+      onEdit={() => setModal({ type: 'idea', item: c })} onPost={() => setModal({ type: 'post', item: c })}
+      onDelete={() => api.remove('contents', c.id)} />
+  );
 
   return (
     <div className="page">
-      <div className="page-head row-between">
-        <div><h1>Konten</h1><p className="muted">Bank ide → jadwal → sudah posting.</p></div>
-        <div className="row-inline">
-          <button className="btn" onClick={() => setModal({ type: 'idea' })}>+ Ide</button>
-          <button className="btn btn-primary" onClick={() => setModal({ type: 'post' })}>+ Sudah Posting</button>
+      <div className="page-head">
+        <div>
+          <h1>Konten</h1>
+          <p>Simpan idenya, jadwalkan, lalu catat setelah diposting.</p>
+        </div>
+        <div className="page-actions">
+          <button type="button" className="btn" onClick={() => setModal({ type: 'idea' })}>Tambah ide</button>
+          <button type="button" className="btn btn-primary" onClick={() => setModal({ type: 'post' })}>Catat posting</button>
         </div>
       </div>
 
-      <div className="acc-tabs">
-        {[...ACCOUNT_KEYS, 'semua'].map((k) => (
-          <button key={k} className={acc === k ? 'acc-tab active' : 'acc-tab'} onClick={() => setAcc(k)}>
-            {k !== 'semua' && <span className="dot" style={{ background: ACCOUNTS[k].color }} />}
-            {k === 'semua' ? 'Semua' : ACCOUNTS[k].label}
-          </button>
-        ))}
+      <div className="content-tools">
+        <div className="tabs" role="group" aria-label="Akun konten">
+          {[...ACCOUNT_KEYS, 'semua'].map((k) => (
+            <button key={k} type="button" aria-pressed={acc === k} onClick={() => setAcc(k)}>
+              {k !== 'semua' && <AccountMarker account={k} />}
+              {k === 'semua' ? 'Semua' : ACCOUNTS[k].label}
+            </button>
+          ))}
+        </div>
+        <Segmented label="Tampilan konten" value={view} onChange={setView} options={[
+          { value: 'ide', label: 'Ide', count: ideas.length },
+          { value: 'jadwal', label: 'Jadwal', count: scheduled.length },
+          { value: 'kalender', label: 'Kalender' },
+          { value: 'posted', label: 'Diposting', count: posted.length },
+        ]} />
       </div>
 
-      <Segmented value={view} onChange={setView} options={[
-        { value: 'ide', label: `Ide (${ideas.length})` },
-        { value: 'jadwal', label: `Terjadwal (${scheduled.length})` },
-        { value: 'kalender', label: 'Kalender' },
-        { value: 'posted', label: `Terposting (${posted.length})` },
-      ]} />
-
       {view === 'ide' && (
-        <Card>
+        <Section className="flat">
           {!ideas.length && <Empty>Belum ada ide. Simpan ide sekecil apa pun di sini supaya tidak bingung mulai dari mana.</Empty>}
-          <ul className="content-list">
-            {ideas.map((c) => <ContentRow key={c.id} c={c} showAcc={acc === 'semua'} onEdit={() => setModal({ type: 'idea', item: c })} onPost={() => setModal({ type: 'post', item: c })} onDelete={() => api.remove('contents', c.id)} />)}
-          </ul>
-        </Card>
+          <ul className="rows">{ideas.map(row)}</ul>
+        </Section>
       )}
       {view === 'jadwal' && (
-        <Card>
-          {!scheduled.length && <Empty>Belum ada konten terjadwal. Tambahkan tanggal pada ide untuk menjadwalkannya.</Empty>}
-          <ul className="content-list">
-            {scheduled.map((c) => <ContentRow key={c.id} c={c} today={today} showAcc={acc === 'semua'} onEdit={() => setModal({ type: 'idea', item: c })} onPost={() => setModal({ type: 'post', item: c })} onDelete={() => api.remove('contents', c.id)} />)}
-          </ul>
-        </Card>
+        <Section className="flat">
+          {!scheduled.length && <Empty>Belum ada konten terjadwal. Isi tanggal pada sebuah ide untuk menjadwalkannya.</Empty>}
+          <ul className="rows">{scheduled.map(row)}</ul>
+        </Section>
       )}
       {view === 'kalender' && <Calendar items={mine} today={today} onOpen={(c) => setModal({ type: c.status === 'posted' ? 'post' : 'idea', item: c })} />}
       {view === 'posted' && (
-        <Card>
+        <Section className="flat">
           {!posted.length && <Empty>Belum ada konten yang tercatat diposting.</Empty>}
-          <ul className="content-list">
+          <ul className="rows">
             {posted.map((c) => (
-              <li key={c.id} className="content-row">
-                <span className="dot" style={{ background: ACCOUNTS[c.account]?.color }} />
-                <div className="grow">
-                  <div className="content-title">{c.title}</div>
-                  <div className="meta">
-                    <span>{fmtShort(c.postedDate)}</span>
-                    {acc === 'semua' && <span>{ACCOUNTS[c.account]?.label}</span>}
-                    {(c.platforms || []).length > 0 && <span>{c.platforms.join(' · ')}</span>}
-                    {c.views != null && <span>{Number(c.views).toLocaleString('id-ID')} views</span>}
-                    {c.link && <a href={c.link} target="_blank" rel="noreferrer">Buka ↗</a>}
-                  </div>
-                </div>
-                <button className="link-btn" onClick={() => setModal({ type: 'post', item: c })}>Edit</button>
+              <li key={c.id}>
+                <span className="row-date">{fmtShort(c.postedDate)}</span>
+                <button type="button" className="row-main" onClick={() => setModal({ type: 'post', item: c })}>
+                  <span className="row-title">{c.title}</span>
+                  <span className="meta">
+                    {all && <span><AccountMarker account={c.account} /> {ACCOUNTS[c.account]?.label}</span>}
+                    {(c.platforms || []).length > 0 && <span>{c.platforms.join(', ')}</span>}
+                    {c.views != null && <span>{Number(c.views).toLocaleString('id-ID')} tayangan</span>}
+                  </span>
+                </button>
+                {c.link && <a className="btn btn-plain" href={c.link} target="_blank" rel="noreferrer" aria-label={`Buka postingan ${c.title}`}>Buka</a>}
               </li>
             ))}
           </ul>
-        </Card>
+        </Section>
       )}
 
       {modal?.type === 'idea' && <IdeaModal account={accForNew} item={modal.item} onClose={() => setModal(null)} />}
@@ -91,20 +96,20 @@ export default function Content() {
 }
 
 function ContentRow({ c, today, showAcc, onEdit, onPost, onDelete }) {
-  const late = today && c.scheduledDate && c.scheduledDate < today;
+  const late = c.scheduledDate && c.scheduledDate < today;
   return (
-    <li className="content-row">
-      <span className="dot" style={{ background: ACCOUNTS[c.account]?.color }} />
-      <div className="grow" onClick={onEdit} role="button" tabIndex={0}>
-        <div className="content-title">{c.title}</div>
-        <div className="meta">
-          {c.scheduledDate && <span className={late ? 'overdue' : ''}>{late ? 'Lewat jadwal ' : '📅 '}{fmtShort(c.scheduledDate)}</span>}
-          {showAcc && <span>{ACCOUNTS[c.account]?.label}</span>}
-          {c.notes && <span className="truncate">{c.notes}</span>}
-        </div>
-      </div>
-      <button className="btn btn-sm" onClick={onPost}>✓ Posting</button>
-      <button className="icon-btn sm" aria-label="Hapus" onClick={() => confirm('Hapus konten ini?') && onDelete()}>✕</button>
+    <li>
+      {c.scheduledDate && <span className={late ? 'row-date danger-text' : 'row-date'}>{fmtShort(c.scheduledDate)}</span>}
+      <button type="button" className="row-main" onClick={onEdit}>
+        <span className="row-title">{c.title}</span>
+        <span className="meta">
+          {late && <span className="danger-text">Lewat jadwal</span>}
+          {showAcc && <span><AccountMarker account={c.account} /> {ACCOUNTS[c.account]?.label}</span>}
+          {c.notes && <span className="clip">{c.notes}</span>}
+        </span>
+      </button>
+      <button type="button" className="btn" onClick={onPost} aria-label={`Catat posting ${c.title}`}>Posting</button>
+      <button type="button" className="icon-btn" aria-label={`Hapus ${c.title}`} onClick={() => confirm('Hapus konten ini?') && onDelete()}><IconClose /></button>
     </li>
   );
 }
@@ -127,38 +132,50 @@ function Calendar({ items, today, onOpen }) {
   const monthName = cursor.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
   const selItems = byDay[sel] || [];
   return (
-    <Card>
-      <div className="cal-head">
-        <button className="icon-btn" onClick={() => setCursor(new Date(year, month - 1, 1))} aria-label="Bulan sebelumnya">‹</button>
-        <strong>{monthName}</strong>
-        <button className="icon-btn" onClick={() => setCursor(new Date(year, month + 1, 1))} aria-label="Bulan berikutnya">›</button>
-      </div>
-      <div className="cal-grid">
-        {[1, 2, 3, 4, 5, 6, 0].map((d) => <div key={d} className="cal-dow">{HARI_PENDEK[d]}</div>)}
-        {cells.map((k, i) => k ? (
-          <button key={k} className={`cal-cell ${k === today ? 'today' : ''} ${k === sel ? 'sel' : ''}`} onClick={() => setSel(k)}>
-            <span>{Number(k.slice(8))}</span>
-            <span className="cal-dots">
-              {(byDay[k] || []).slice(0, 4).map((c) => (
-                <i key={c.id} className={c.status === 'posted' ? 'filled' : 'ring'} style={{ '--dc': ACCOUNTS[c.account]?.color }} />
-              ))}
-            </span>
-          </button>
-        ) : <div key={`e${i}`} />)}
-      </div>
-      <p className="muted small legend"><i className="filled" /> sudah posting <i className="ring" /> terjadwal</p>
-      <h4 className="cal-sel-title">{fmtShort(sel)}</h4>
-      {!selItems.length ? <Empty>Tidak ada konten di tanggal ini.</Empty> : (
-        <ul className="plainlist">
-          {selItems.map((c) => (
-            <li key={c.id} onClick={() => onOpen(c)} className="clickable">
-              <span className="dot" style={{ background: ACCOUNTS[c.account]?.color }} />
-              <span className="grow">{c.title}</span>
-              <span className="muted small">{c.status === 'posted' ? 'Terposting' : 'Terjadwal'}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Card>
+    <div className="calendar">
+      <Section className="flat">
+        <div className="cal-head">
+          <button type="button" className="icon-btn" onClick={() => setCursor(new Date(year, month - 1, 1))} aria-label="Bulan sebelumnya"><IconPrev /></button>
+          <h2 aria-live="polite">{monthName}</h2>
+          <button type="button" className="icon-btn" onClick={() => setCursor(new Date(year, month + 1, 1))} aria-label="Bulan berikutnya"><IconNext /></button>
+        </div>
+        <div className="cal-grid">
+          {[1, 2, 3, 4, 5, 6, 0].map((d) => <div key={d} className="cal-dow">{HARI_PENDEK[d]}</div>)}
+          {cells.map((k, i) => {
+            if (!k) return <div key={`e${i}`} />;
+            const list = byDay[k] || [];
+            return (
+              <button key={k} type="button" className="cal-cell" aria-pressed={k === sel} aria-current={k === today ? 'date' : undefined}
+                aria-label={`${fmtShort(k)}, ${list.length} konten`} onClick={() => setSel(k)}>
+                <span className={k === today ? 'mark' : undefined}>{Number(k.slice(8))}</span>
+                <span className="cal-dots">
+                  {list.slice(0, 4).map((c) => (
+                    <i key={c.id} className={c.status === 'posted' ? 'pip' : 'pip ring'} style={{ '--dc': ACCOUNTS[c.account]?.color }} />
+                  ))}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        <p className="legend"><span><i className="pip" /> Sudah diposting</span><span><i className="pip ring" /> Terjadwal</span></p>
+      </Section>
+      <Section title={fmtLong(sel)}>
+        {!selItems.length ? <Empty>Tidak ada konten di tanggal ini.</Empty> : (
+          <ul className="rows">
+            {selItems.map((c) => (
+              <li key={c.id}>
+                <button type="button" className="row-main" onClick={() => onOpen(c)}>
+                  <span className="row-title">{c.title}</span>
+                  <span className="meta">
+                    <span><AccountMarker account={c.account} /> {ACCOUNTS[c.account]?.label}</span>
+                    <span>{c.status === 'posted' ? 'Sudah diposting' : 'Terjadwal'}</span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
+    </div>
   );
 }

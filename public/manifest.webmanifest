@@ -1,11 +1,11 @@
 {
-  "name": "Fokus — Produktivitas Pribadi",
+  "name": "Fokus: Produktivitas Pribadi",
   "short_name": "Fokus",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#0e0f12",
-  "theme_color": "#0e0f12",
+  "background_color": "#141415",
+  "theme_color": "#141415",
   "lang": "id",
   "icons": [
     { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },

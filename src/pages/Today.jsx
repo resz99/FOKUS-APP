@@ -1,23 +1,23 @@
 import { useState } from 'react';
 import { useData, saveDay } from '../lib/store.jsx';
 import { analyze, weekWorkout } from '../lib/goals.js';
-import { todayKey, addDays, fmtLong, fmtShort, dayOfWeek, HARI_PENDEK } from '../lib/dates.js';
+import { todayKey, addDays, fmtDays, fmtLong, fmtShort, fmtTime, dayOfWeek, HARI_PENDEK } from '../lib/dates.js';
 import { ACCOUNTS } from '../lib/constants.js';
-import { Card, Empty, Modal, Field, Progress, toast, fmtMin } from '../components/ui.jsx';
+import { AccountMarker, Check, Chip, Empty, Field, FieldGroup, Figure, Modal, Progress, Section, Segmented, toast, fmtMin } from '../components/ui.jsx';
+import { IconCalendar, IconClose, IconToday } from '../components/icons.jsx';
 import { PostModal } from '../components/ContentForms.jsx';
 import CalendarModal from '../components/CalendarModal.jsx';
+import Tally from '../components/Tally.jsx';
 
 export default function Today() {
   const today = todayKey();
-  const hour = new Date().getHours();
-  const greet = hour < 11 ? 'Selamat pagi' : hour < 15 ? 'Selamat siang' : hour < 18 ? 'Selamat sore' : 'Selamat malam';
+  const [hari, tanggal] = fmtLong(today).split(', ');
   return (
     <div className="page">
       <div className="page-head">
-        <p className="muted">{fmtLong(today)}</p>
-        <h1>{greet} 👋</h1>
+        <h1>{hari}, <span className="muted-part">{tanggal}</span></h1>
       </div>
-      <div className="grid">
+      <div className="columns today">
         <Priorities today={today} />
         <Quota today={today} />
         <Tasks today={today} />
@@ -49,40 +49,43 @@ function Priorities({ today }) {
   const toggle = (i) => {
     const list = pr.map((p, j) => (j === i ? { ...p, done: !p.done } : p));
     saveDay(api, days, today, { priorities: list });
-    if (!pr[i].done && list.every((p) => p.done)) toast('🎉 3 prioritas hari ini selesai!', 'success');
+    if (!pr[i].done && list.every((p) => p.done)) toast('Semua prioritas hari ini selesai', 'success');
   };
-  const doneCount = pr.filter((p) => p.done).length;
 
   if (editing || pr.length === 0) {
     return (
-      <Card title="3 Prioritas Hari Ini" className="card-priority">
-        <p className="muted small">Pilih maksimal 3 hal terpenting. Sisanya boleh menunggu.</p>
-        {draft.map((t, i) => (
-          <input key={i} className="prio-input" value={t} placeholder={`Prioritas ${i + 1}`}
-            onChange={(e) => setDraft((d) => d.map((x, j) => (j === i ? e.target.value : x)))}
-            onKeyDown={(e) => e.key === 'Enter' && save()} />
-        ))}
-        <div className="actions">
-          {editing && <button className="btn" onClick={() => setEditing(false)}>Batal</button>}
-          <button className="btn btn-primary" onClick={save} disabled={!draft.some((t) => t.trim())}>Simpan prioritas</button>
+      <Section title="3 prioritas hari ini" className="s-prio">
+        <div className="prio-form">
+          <p className="note">Pilih maksimal 3 hal terpenting. Sisanya boleh menunggu.</p>
+          {draft.map((t, i) => (
+            <div key={i} className="numbered-input">
+              <span aria-hidden="true">{i + 1}</span>
+              <input value={t} aria-label={`Prioritas ${i + 1}`}
+                onChange={(e) => setDraft((d) => d.map((x, j) => (j === i ? e.target.value : x)))}
+                onKeyDown={(e) => e.key === 'Enter' && save()} />
+            </div>
+          ))}
+          <div className="actions">
+            {editing && <button type="button" className="btn btn-plain" onClick={() => setEditing(false)}>Batal</button>}
+            <button type="button" className="btn btn-primary" onClick={save} disabled={!draft.some((t) => t.trim())}>Simpan prioritas</button>
+          </div>
         </div>
-      </Card>
+      </Section>
     );
   }
+  const next = pr.findIndex((p) => !p.done);
   return (
-    <Card title="3 Prioritas Hari Ini" className="card-priority"
-      action={<button className="link-btn" onClick={startEdit}>Ubah</button>}>
-      <Progress value={doneCount / pr.length} thin />
-      <ul className="checklist">
+    <Section title="3 prioritas hari ini" className="s-prio"
+      action={<button type="button" className="link-btn" onClick={startEdit}>Ubah</button>}>
+      <ol className="prio">
         {pr.map((p, i) => (
-          <li key={i} className={p.done ? 'done' : ''}>
-            <button className="check" aria-pressed={p.done} onClick={() => toggle(i)} aria-label="Tandai selesai">{p.done ? '✓' : ''}</button>
-            <span className="prio-num">{i + 1}</span>
-            <span className="grow">{p.text}</span>
+          <li key={i}>
+            <Check large checked={p.done} onChange={() => toggle(i)} label={p.text} />
+            <p className={p.done ? 'prio-text done' : 'prio-text'}>{i === next ? <span className="mark">{p.text}</span> : p.text}</p>
           </li>
         ))}
-      </ul>
-    </Card>
+      </ol>
+    </Section>
   );
 }
 
@@ -96,42 +99,51 @@ function Quota({ today }) {
     .filter(({ a }) => a.status !== 'notstarted');
   if (!rows.length) return null;
   return (
-    <Card title="Kuota Konten Hari Ini">
-      <p className="muted small">Dihitung otomatis dari sisa target ÷ sisa hari. Kalau kemarin kurang, kuota hari ini ikut naik.</p>
-      <div className="quota-list">
+    <Section title="Kuota konten hari ini" className="s-quota">
+      <ul className="quota-list">
         {rows.map(({ g, a }) => {
           const need = a.neededToday + a.doneToday;
+          const name = ACCOUNTS[g.account]?.label;
+          const open = a.status !== 'done' && a.status !== 'ended';
           return (
-            <div key={g.id} className="quota">
-              <div className="quota-top">
-                <span className="dot" style={{ background: ACCOUNTS[g.account]?.color }} />
-                <strong>{ACCOUNTS[g.account]?.label}</strong>
-                <span className="muted small grow">{a.current}/{a.target} · sisa {a.daysLeft} hari</span>
-                {a.status === 'done' ? <span className="badge badge-done">Target tercapai</span>
-                  : a.neededToday === 0 ? <span className="badge badge-ontrack">Kuota beres ✓</span>
-                  : <span className="quota-num">{a.doneToday}/{need}</span>}
+            <li key={g.id} className="quota">
+              <div className="quota-name"><AccountMarker account={g.account} /> {name}</div>
+              <div className="quota-count">
+                {open && <Tally done={a.doneToday} total={need} label={`${name}: ${a.doneToday} dari ${need} konten hari ini`} />}
+                <span className="small">
+                  {a.status === 'done' ? 'Target tercapai' : a.status === 'ended' ? 'Tenggat sudah lewat'
+                    : a.neededToday === 0 ? 'Kuota hari ini selesai' : `${a.doneToday} dari ${need}`}
+                </span>
               </div>
-              {a.status !== 'done' && <Progress value={need ? a.doneToday / need : 1} color={ACCOUNTS[g.account]?.color} thin />}
-              {a.status !== 'done' && <button className="btn btn-sm" onClick={() => setPostFor(g.account)}>+ Catat posting</button>}
-            </div>
+              <p className="small muted">Total {a.current} dari {a.target}, sisa {a.daysLeft} hari</p>
+              {a.status !== 'done' && (
+                <button type="button" className="btn" onClick={() => setPostFor(g.account)} aria-label={`Catat posting ${name}`}>Catat posting</button>
+              )}
+            </li>
           );
         })}
-      </div>
+      </ul>
+      <p className="note">Kuota dihitung dari sisa target dibagi sisa hari. Kalau kemarin kurang, hari ini ikut naik.</p>
       {postFor && <PostModal account={postFor} onClose={() => setPostFor(null)} />}
-    </Card>
+    </Section>
   );
 }
 
 // ---------------- Tugas sekali jadi ----------------
 const byTime = (a, b) => (a.time || '99:99').localeCompare(b.time || '99:99');
 
-function TaskRowExtras({ t, onCal }) {
+function CalendarButton({ t, onCal }) {
   if (!t.time) return null;
+  const label = t.inCalendar ? `${t.title}: sudah di Kalender` : `Tambah ${t.title} ke Kalender`;
   return (
-    <button className={t.inCalendar ? 'cal-btn in' : 'cal-btn'} onClick={onCal} title="Tambah ke Kalender" aria-label="Tambah ke Kalender">
-      {t.inCalendar ? '📅✓' : '📅'}
+    <button type="button" className="icon-btn" onClick={onCal} aria-label={label} title={t.inCalendar ? 'Sudah di Kalender' : 'Tambah ke Kalender'}>
+      {t.inCalendar ? <IconToday /> : <IconCalendar />}
     </button>
   );
+}
+
+function TaskTitle({ t }) {
+  return <span className="row-title">{t.time && <span className="row-time">{fmtTime(t.time)}</span>}{t.title}</span>;
 }
 
 function Tasks({ today }) {
@@ -158,60 +170,60 @@ function Tasks({ today }) {
   };
 
   return (
-    <Card title="Tugas" action={<button className="btn btn-sm" onClick={() => setAdding(true)}>+ Tugas</button>}>
+    <Section title="Tugas" className="s-tasks" action={<button type="button" className="btn" onClick={() => setAdding(true)}>Tambah tugas</button>}>
       {!active.length && !doneToday.length && <Empty>Tidak ada tugas untuk hari ini.</Empty>}
-      <ul className="checklist">
+      <ul className="rows">
         {active.map((t) => (
-          <li key={t.id} className={t.postponeCount >= 3 ? 'stuck' : ''}>
-            <button className="check" onClick={() => complete(t)} aria-label="Tandai selesai" />
-            <div className="grow">
-              <div className="task-title" onClick={() => setEditing(t)} role="button" tabIndex={0}>
-                {t.time && <span className="task-time">{t.time}</span>}{t.title}
-              </div>
-              <div className="meta">
-                {t.dueDate < today && <span className="overdue">Terlambat sejak {fmtShort(t.dueDate)}</span>}
-                {t.postponeCount > 0 && <span>Ditunda {t.postponeCount}x</span>}
-                {t.time && (t.inCalendar ? <span>Pengingat: Kalender iPhone</span> : <span>Pengingat: notifikasi Fokus</span>)}
-              </div>
+          <li key={t.id}>
+            <Check checked={false} onChange={() => complete(t)} label={t.title} />
+            <div className="row-body">
+              <button type="button" className="row-main" onClick={() => setEditing(t)}>
+                <TaskTitle t={t} />
+                <span className="meta">
+                  {t.dueDate < today && <span className="danger-text">Terlambat sejak {fmtShort(t.dueDate)}</span>}
+                  {t.postponeCount > 0 && <span>Ditunda {t.postponeCount}x</span>}
+                  {t.time && <span>{t.inCalendar ? 'Diingatkan Kalender iPhone' : 'Diingatkan notifikasi Fokus'}</span>}
+                </span>
+              </button>
               {t.postponeCount >= 3 && (
-                <button className="link-btn warn" onClick={() => setStuck(t)}>⚠ Sudah ditunda {t.postponeCount}x — atasi sekarang</button>
+                <button type="button" className="link-btn" onClick={() => setStuck(t)}>Atasi tugas yang tertunda ini</button>
               )}
             </div>
-            <TaskRowExtras t={t} onCal={() => setCalFor(t)} />
-            <button className="btn btn-ghost btn-sm" onClick={() => postpone(t)} title="Tunda ke besok">Besok →</button>
+            <CalendarButton t={t} onCal={() => setCalFor(t)} />
+            <button type="button" className="btn btn-plain" onClick={() => postpone(t)} aria-label={`Tunda ${t.title} ke besok`}>Besok</button>
           </li>
         ))}
         {doneToday.map((t) => (
-          <li key={t.id} className="done">
-            <button className="check" aria-pressed="true" onClick={() => undo(t)} aria-label="Batalkan">✓</button>
-            <span className="grow">{t.time && <span className="task-time">{t.time}</span>}{t.title}</span>
+          <li key={t.id}>
+            <Check checked onChange={() => undo(t)} label={t.title} />
+            <div className="row-main done"><TaskTitle t={t} /></div>
           </li>
         ))}
       </ul>
       {upcoming.length > 0 && (
-        <>
-          <button className="link-btn" onClick={() => setShowUpcoming((s) => !s)}>
+        <div>
+          <button type="button" className="link-btn" aria-expanded={showUpcoming} onClick={() => setShowUpcoming((s) => !s)}>
             {showUpcoming ? 'Sembunyikan' : 'Lihat'} {upcoming.length} tugas mendatang
           </button>
           {showUpcoming && (
-            <ul className="plainlist">
+            <ul className="rows">
               {upcoming.map((t) => (
                 <li key={t.id}>
-                  <span className="muted small">{fmtShort(t.dueDate)}{t.time ? ` ${t.time}` : ''}</span>
-                  <span className="grow clickable" onClick={() => setEditing(t)}>{t.title}</span>
-                  <TaskRowExtras t={t} onCal={() => setCalFor(t)} />
-                  <button className="icon-btn sm" aria-label="Hapus" onClick={() => api.remove('tasks', t.id)}>✕</button>
+                  <span className="row-date">{fmtShort(t.dueDate)}</span>
+                  <button type="button" className="row-main" onClick={() => setEditing(t)}><TaskTitle t={t} /></button>
+                  <CalendarButton t={t} onCal={() => setCalFor(t)} />
+                  <button type="button" className="icon-btn" aria-label={`Hapus ${t.title}`} onClick={() => api.remove('tasks', t.id)}><IconClose /></button>
                 </li>
               ))}
             </ul>
           )}
-        </>
+        </div>
       )}
       {adding && <TaskModal today={today} onClose={() => setAdding(false)} onCreated={(t) => t.time && setCalFor(t)} />}
       {editing && <TaskModal today={today} task={editing} onClose={() => setEditing(null)} onCreated={(t) => t.time && setCalFor(t)} />}
       {calFor && <CalendarModal task={calFor} today={today} onClose={() => setCalFor(null)} />}
       {stuck && <StuckModal task={stuck} today={today} onClose={() => setStuck(null)} />}
-    </Card>
+    </Section>
   );
 }
 
@@ -228,22 +240,24 @@ function StuckModal({ task, today, onClose }) {
   };
   return (
     <Modal title="Tugas ini terus tertunda" onClose={onClose}>
-      <p className="muted">“{task.title}” sudah ditunda {task.postponeCount}x. Biasanya ini tanda tugasnya terlalu besar, belum jelas, atau memang tidak penting. Pilih salah satu:</p>
-      <div className="option-block">
-        <h4>1. Pecah jadi langkah kecil (5–15 menit)</h4>
-        <input value={step} onChange={(e) => setStep(e.target.value)} placeholder="mis. Buka file & tulis 3 poin outline" />
-        <button className="btn btn-primary btn-sm" onClick={split}>Kerjakan langkah ini hari ini</button>
+      <p>“{task.title}” sudah ditunda {task.postponeCount}x. Biasanya tugasnya terlalu besar, belum jelas, atau memang tidak penting. Pilih salah satu:</p>
+      <div className="option">
+        <h3>Pecah jadi langkah kecil</h3>
+        <Field label="Langkah pertama, 5 sampai 15 menit">
+          <input value={step} onChange={(e) => setStep(e.target.value)} placeholder="mis. Buka file dan tulis 3 poin" />
+        </Field>
+        <button type="button" className="btn btn-primary" onClick={split}>Kerjakan langkah ini hari ini</button>
       </div>
-      <div className="option-block">
-        <h4>2. Jadwal ulang dengan sengaja</h4>
-        <div className="row-inline">
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-          <button className="btn btn-sm" onClick={() => { api.update('tasks', task.id, { dueDate: date, postponeCount: 0 }); onClose(); }}>Jadwalkan</button>
+      <div className="option">
+        <h3>Pilih tanggal baru</h3>
+        <div className="inline-form">
+          <input type="date" value={date} aria-label="Tanggal baru" onChange={(e) => setDate(e.target.value)} />
+          <button type="button" className="btn" onClick={() => { api.update('tasks', task.id, { dueDate: date, postponeCount: 0 }); onClose(); }}>Jadwalkan</button>
         </div>
       </div>
-      <div className="option-block">
-        <h4>3. Hapus — ternyata tidak penting</h4>
-        <button className="btn btn-danger btn-sm" onClick={() => { api.remove('tasks', task.id); onClose(); }}>Hapus tugas</button>
+      <div className="option">
+        <h3>Hapus karena tidak penting</h3>
+        <button type="button" className="btn btn-danger" onClick={() => { api.remove('tasks', task.id); onClose(); }}>Hapus tugas</button>
       </div>
     </Modal>
   );
@@ -266,7 +280,7 @@ export function TaskModal({ today, onClose, defaultType = 'once', task, onCreate
       const scheduleChanged = task.time !== data.time || (type === 'once' ? task.dueDate !== due : String(task.days) !== String(data.days));
       if (scheduleChanged && task.inCalendar) {
         data.inCalendar = false;
-        toast('Jadwal berubah — hapus acara lama di Kalender iPhone, lalu tambahkan lagi.', 'warn');
+        toast('Jadwal berubah. Hapus acara lama di Kalender iPhone, lalu tambahkan lagi.', 'warn');
       }
       if (scheduleChanged) data.remindedOn = null;
       api.update('tasks', task.id, data);
@@ -285,53 +299,55 @@ export function TaskModal({ today, onClose, defaultType = 'once', task, onCreate
     if (task.inCalendar) toast('Tugas dihapus. Hapus juga acaranya di Kalender iPhone.', 'info');
     onClose();
   };
+  const what = type === 'routine' ? 'rutinitas' : 'tugas';
   return (
-    <Modal title={task ? 'Edit Tugas' : 'Tambah Tugas'} onClose={onClose}
+    <Modal title={task ? `Ubah ${what}` : `Tambah ${what}`} onClose={onClose}
       footer={<>
-        {task && <button className="btn btn-danger" onClick={remove}>Hapus</button>}
-        <span className="grow" />
-        <button className="btn" onClick={onClose}>Batal</button>
-        <button className="btn btn-primary" onClick={save}>Simpan</button>
+        {task && <div className="push"><button type="button" className="btn btn-danger" onClick={remove}>Hapus</button></div>}
+        <button type="button" className="btn btn-plain" onClick={onClose}>Batal</button>
+        <button type="button" className="btn btn-primary" onClick={save}>Simpan</button>
       </>}>
       {!task && (
-        <div className="segmented">
-          <button className={type === 'once' ? 'active' : ''} onClick={() => setType('once')}>Sekali jadi</button>
-          <button className={type === 'routine' ? 'active' : ''} onClick={() => setType('routine')}>Rutinitas</button>
-        </div>
+        <Segmented label="Jenis tugas" value={type} onChange={setType}
+          options={[{ value: 'once', label: 'Sekali jadi' }, { value: 'routine', label: 'Rutinitas' }]} />
       )}
-      <Field label="Nama tugas"><input value={title} onChange={(e) => setTitle(e.target.value)} autoFocus={!task}
-        placeholder={type === 'once' ? 'mis. Meeting progres proyek' : 'mis. Olahraga pagi'} onKeyDown={(e) => e.key === 'Enter' && save()} /></Field>
+      <Field label={type === 'routine' ? 'Nama rutinitas' : 'Nama tugas'}>
+        <input value={title} onChange={(e) => setTitle(e.target.value)} autoFocus={!task}
+          placeholder={type === 'once' ? 'mis. Meeting progres proyek' : 'mis. Olahraga pagi'} onKeyDown={(e) => e.key === 'Enter' && save()} />
+      </Field>
       {type === 'once' ? (
         <div className="row2">
           <Field label="Tanggal"><input type="date" value={due} onChange={(e) => setDue(e.target.value)} /></Field>
-          <Field label="Jam (opsional)"><TimeInput value={time} onChange={setTime} /></Field>
+          <TimeField value={time} onChange={setTime} />
         </div>
       ) : (
         <>
-          <Field label="Ulangi setiap">
-            <div className="chips">
+          <FieldGroup label="Ulangi setiap">
+            <div className="chips-even">
               {[1, 2, 3, 4, 5, 6, 0].map((d) => (
-                <button type="button" key={d} className={daysSel.includes(d) ? 'chip active' : 'chip'}
-                  onClick={() => setDaysSel((s) => (s.includes(d) ? s.filter((x) => x !== d) : [...s, d]))}>{HARI_PENDEK[d]}</button>
+                <Chip key={d} active={daysSel.includes(d)}
+                  onClick={() => setDaysSel((s) => (s.includes(d) ? s.filter((x) => x !== d) : [...s, d]))}>{HARI_PENDEK[d]}</Chip>
               ))}
             </div>
-          </Field>
-          <Field label="Jam (opsional)"><TimeInput value={time} onChange={setTime} /></Field>
+          </FieldGroup>
+          <TimeField value={time} onChange={setTime} />
         </>
       )}
-      <p className="muted small">{time
-        ? '⏰ Tugas berjam bisa ditambahkan ke Kalender iPhone agar pengingatnya berbunyi tepat waktu.'
-        : 'Isi jam bila tugas ini perlu pengingat.'}</p>
+      <p className="note">{time
+        ? 'Setelah disimpan, tugas ini bisa ditambahkan ke Kalender iPhone supaya pengingatnya berbunyi tepat waktu.'
+        : 'Isi jam kalau tugas ini perlu pengingat.'}</p>
     </Modal>
   );
 }
 
-function TimeInput({ value, onChange }) {
+function TimeField({ value, onChange }) {
   return (
-    <div className="time-input">
-      <input type="time" value={value} onChange={(e) => onChange(e.target.value)} />
-      {value && <button type="button" className="icon-btn sm" aria-label="Hapus jam" onClick={() => onChange('')}>✕</button>}
-    </div>
+    <FieldGroup label="Jam (opsional)">
+      <div className="time-input">
+        <input type="time" value={value} aria-label="Jam" onChange={(e) => onChange(e.target.value)} />
+        {value && <button type="button" className="icon-btn" aria-label="Hapus jam" onClick={() => onChange('')}><IconClose /></button>}
+      </div>
+    </FieldGroup>
   );
 }
 
@@ -347,45 +363,46 @@ function Routines({ today }) {
   const todays = routines.filter((t) => (t.days || []).includes(dow)).sort(byTime);
   const doneMap = days[today]?.routineDone || {};
   const toggle = (t) => saveDay(api, days, today, { routineDone: { ...doneMap, [t.id]: !doneMap[t.id] } });
-  const count = todays.filter((t) => doneMap[t.id]).length;
   return (
-    <Card title="Rutinitas" action={
-      <div className="row-inline">
-        {routines.length > 0 && <button className="link-btn" onClick={() => setManage(true)}>Kelola</button>}
-        <button className="btn btn-sm" onClick={() => setAdding(true)}>+ Rutin</button>
+    <Section title="Rutinitas" className="s-routine" action={
+      <div className="section-actions">
+        {routines.length > 0 && <button type="button" className="btn btn-plain" onClick={() => setManage(true)}>Kelola</button>}
+        <button type="button" className="btn" onClick={() => setAdding(true)}>Tambah rutinitas</button>
       </div>}>
-      {!todays.length ? <Empty>{routines.length ? 'Tidak ada rutinitas terjadwal hari ini.' : 'Belum ada rutinitas. Contoh: “Olahraga 30 menit”, “Review kalender konten”.'}</Empty> : (
-        <>
-          <Progress value={count / todays.length} thin />
-          <ul className="checklist">
-            {todays.map((t) => (
-              <li key={t.id} className={doneMap[t.id] ? 'done' : ''}>
-                <button className="check" aria-pressed={!!doneMap[t.id]} onClick={() => toggle(t)} aria-label="Tandai">{doneMap[t.id] ? '✓' : ''}</button>
-                <span className="grow task-title" onClick={() => setEditing(t)} role="button" tabIndex={0}>
-                  {t.time && <span className="task-time">{t.time}</span>}{t.title}
-                </span>
-                <TaskRowExtras t={t} onCal={() => setCalFor(t)} />
-              </li>
-            ))}
-          </ul>
-        </>
+      {!todays.length ? <Empty>{routines.length ? 'Tidak ada rutinitas untuk hari ini.' : 'Belum ada rutinitas. Contohnya “Olahraga 30 menit” atau “Cek kalender konten”.'}</Empty> : (
+        <ul className="rows">
+          {todays.map((t) => (
+            <li key={t.id}>
+              <Check checked={!!doneMap[t.id]} onChange={() => toggle(t)} label={t.title} />
+              <button type="button" className={doneMap[t.id] ? 'row-main done' : 'row-main'} onClick={() => setEditing(t)}><TaskTitle t={t} /></button>
+              <CalendarButton t={t} onCal={() => setCalFor(t)} />
+            </li>
+          ))}
+        </ul>
       )}
       {adding && <TaskModal today={today} defaultType="routine" onClose={() => setAdding(false)} onCreated={(t) => t.time && setCalFor(t)} />}
       {editing && <TaskModal today={today} task={editing} onClose={() => setEditing(null)} onCreated={(t) => t.time && setCalFor(t)} />}
       {calFor && <CalendarModal task={calFor} today={today} onClose={() => setCalFor(null)} />}
       {manage && (
-        <Modal title="Kelola Rutinitas" onClose={() => setManage(false)}>
-          <ul className="plainlist">
+        <Modal title="Kelola rutinitas" onClose={() => setManage(false)}>
+          <ul className="rows">
             {routines.map((t) => (
               <li key={t.id}>
-                <span className="grow clickable" onClick={() => { setManage(false); setEditing(t); }}>{t.title}<br /><span className="muted small">{(t.days || []).map((d) => HARI_PENDEK[d]).join(', ')}{t.time ? ` · ${t.time}` : ''}{t.inCalendar ? ' · 📅' : ''}</span></span>
-                <button className="btn btn-danger btn-sm" onClick={() => api.remove('tasks', t.id)}>Hapus</button>
+                <button type="button" className="row-main" onClick={() => { setManage(false); setEditing(t); }}>
+                  <span className="row-title">{t.title}</span>
+                  <span className="meta">
+                    <span>{fmtDays(t.days)}</span>
+                    {t.time && <span>{fmtTime(t.time)}</span>}
+                    {t.inCalendar && <span>Di Kalender iPhone</span>}
+                  </span>
+                </button>
+                <button type="button" className="btn btn-danger" onClick={() => api.remove('tasks', t.id)} aria-label={`Hapus ${t.title}`}>Hapus</button>
               </li>
             ))}
           </ul>
         </Modal>
       )}
-    </Card>
+    </Section>
   );
 }
 
@@ -397,16 +414,19 @@ function WorkoutMini({ today }) {
   const a = analyze(g, data, today);
   const wk = weekWorkout(data.workouts, today);
   return (
-    <Card title="Olahraga Minggu Ini" action={<a className="link-btn" href="#/sehat">Catat →</a>}>
-      <div className="stat-row">
-        <div><div className="stat">{fmtMin(wk.minutes)}</div><div className="muted small">dari {fmtMin(a.targetMin)}</div></div>
-        <div><div className="stat">{wk.strength}/{a.targetStr}</div><div className="muted small">sesi latihan otot</div></div>
-      </div>
-      <Progress value={a.pct} color="var(--c-health)" />
-      {a.status !== 'done' && a.remainingMin > 0 && (
-        <p className="muted small">Sisa {fmtMin(a.remainingMin)} dalam {a.daysLeft} hari → ±{fmtMin(a.perDay)}/hari.</p>
+    <Section title="Olahraga minggu ini" className="s-workout" action={<a className="link-btn" href="#/sehat">Catat olahraga</a>}>
+      <Figure value={fmtMin(wk.minutes)} of={`dari ${fmtMin(a.targetMin)}`} />
+      <Progress value={a.pct} label="Menit olahraga minggu ini" />
+      {a.targetStr > 0 && (
+        <div className="quota-count">
+          <Tally done={wk.strength} total={a.targetStr} label={`Latihan otot: ${wk.strength} dari ${a.targetStr} sesi`} />
+          <span className="small">Latihan otot {wk.strength} dari {a.targetStr} sesi</span>
+        </div>
       )}
-      {a.status === 'done' && <p className="small success-text">Target minggu ini tercapai 💪</p>}
-    </Card>
+      {a.status !== 'done' && a.remainingMin > 0 && (
+        <p className="note">Kurang {fmtMin(a.remainingMin)} dalam {a.daysLeft} hari, sekitar {fmtMin(a.perDay)} per hari.</p>
+      )}
+      {a.status === 'done' && <p className="note">Target minggu ini tercapai.</p>}
+    </Section>
   );
 }
