@@ -17,6 +17,11 @@ function wasPlanned(task, key) {
   return key === log[i].until ? before && current : before;
 }
 
+// Hari saat rutinitas dibuat belum wajib dikerjakan.
+export function isExpected(task, key) {
+  return !!task.createdAt && key > toKey(new Date(task.createdAt)) && wasPlanned(task, key);
+}
+
 export function withOldDays(task, today) {
   const log = task.daysLog || [];
   return log.at(-1)?.until === today ? log : [...log, { until: today, days: task.days || [] }];
@@ -28,8 +33,7 @@ export function routineStatus(task, days, key, today) {
   if (done) return done === 'mini' ? 'mini' : 'full';
   if (key > today) return null;
   if (key === today) return (task.days || []).includes(dayOfWeek(key)) ? 'pending' : null;
-  // Hari saat rutinitas dibuat tidak dihitung terlewat
-  return task.createdAt && key > toKey(new Date(task.createdAt)) && wasPlanned(task, key) ? 'missed' : null;
+  return isExpected(task, key) ? 'missed' : null;
 }
 
 // Berapa kali terlewat berturut-turut sebelum hari ini.

@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useData, saveDay } from '../lib/store.jsx';
-import { todayKey, addDays, fmtShort, fmtLong, weekStart, weekDays, HARI_PENDEK, dayOfWeek } from '../lib/dates.js';
+import { todayKey, addDays, fmtShort, fmtLong, fromKey, monthCells, weekStart, weekDays, HARI_PENDEK, dayOfWeek } from '../lib/dates.js';
+import { dayWin, winCandidates } from '../lib/wins.js';
+import { IconNext, IconPrev } from '../components/icons.jsx';
 import { entryForDate, prioritiesIn, uniqueEntries } from '../lib/priorities.js';
 import { DELAY_REASONS, ACCOUNTS, ACCOUNT_KEYS } from '../lib/constants.js';
 import { AccountMarker, Chip, Empty, Field, FieldGroup, Section, toast, num } from '../components/ui.jsx';
@@ -9,6 +11,7 @@ import { BarChart } from '../components/Charts.jsx';
 import RoutineMarks, { RoutineMark } from '../components/RoutineMarks.jsx';
 
 const SCORE_LABEL = ['', 'Berat', 'Kurang', 'Cukup', 'Baik', 'Hebat'];
+const SCORE_EMOJI = ['', '😣', '😕', '🙂', '😄', '🤩'];
 
 export default function Review() {
   const today = todayKey();
@@ -23,6 +26,7 @@ export default function Review() {
       </div>
       <div className="columns review">
         <EvalForm key={date} date={date} setDate={setDate} today={today} />
+        <Wins today={today} />
         <WeekStats today={today} />
         <RoutineLog today={today} />
         <ContentWeeks today={today} />
@@ -77,7 +81,7 @@ function EvalForm({ date, setDate, today }) {
         <div className="score-row">
           {[1, 2, 3, 4, 5].map((s) => (
             <button key={s} type="button" className="score" aria-pressed={f.score === s} onClick={() => setF((x) => ({ ...x, score: s }))}>
-              {s}<small>{SCORE_LABEL[s]}</small>
+              <span className="score-emoji" aria-hidden="true">{SCORE_EMOJI[s]}</span>{s}<small>{SCORE_LABEL[s]}</small>
             </button>
           ))}
         </div>
@@ -103,6 +107,100 @@ function EvalForm({ date, setDate, today }) {
       </FieldGroup>
       <div className="actions"><button type="button" className="btn btn-primary" onClick={save}>{ev.savedAt ? 'Perbarui evaluasi' : 'Simpan evaluasi'}</button></div>
     </Section>
+  );
+}
+
+const MAX_PICKS = 6;
+
+function Wins({ today }) {
+  const { days, tasks } = useData();
+  const [cursor, setCursor] = useState(() => fromKey(`${today.slice(0, 7)}-01`));
+  const won = (keys) => keys.filter((k) => k && k <= today && dayWin(days, tasks, k).win);
+  const week = weekDays(today);
+  const year = cursor.getFullYear(), month = cursor.getMonth();
+  const cells = monthCells(year, month);
+  const monthName = cursor.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
+  const weekWins = won(week);
+  const monthWins = won(cells);
+  const remembered = [...new Set(cells.filter(Boolean).map((k) => weekStart(k)))]
+    .filter((k) => k !== week[0] && days[k]?.weekWin);
+  return (
+    <Section title="Hari menang">
+      <div className="win-block">
+        <h3>Minggu ini <span className="muted-part">{weekWins.length} hari menang</span></h3>
+        <WinGrid cells={week} wins={weekWins} today={today} label="Minggu ini" />
+      </div>
+      <WeekPick today={today} week={week} />
+      <div className="win-block">
+        <div className="cal-head">
+          <button type="button" className="icon-btn" onClick={() => setCursor(new Date(year, month - 1, 1))} aria-label="Bulan sebelumnya"><IconPrev /></button>
+          <h3 aria-live="polite">{monthName} <span className="muted-part">{monthWins.length} hari menang</span></h3>
+          <button type="button" className="icon-btn" disabled={cells.includes(today)} onClick={() => setCursor(new Date(year, month + 1, 1))} aria-label="Bulan berikutnya"><IconNext /></button>
+        </div>
+        <WinGrid cells={cells} wins={monthWins} today={today} label={monthName} />
+      </div>
+      {remembered.length > 0 && (
+        <ul className="rows">
+          {remembered.map((k) => (
+            <li key={k}>
+              <div className="row-main">
+                <span className="row-title">{days[k].weekWin}</span>
+                <span className="meta">{fmtShort(k)} sampai {fmtShort(addDays(k, 6))}</span>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="note">Sebuah hari menang kalau semua prioritasnya selesai dan minimal satu rutinitas dikerjakan. Versi 2 menit dihitung.</p>
+    </Section>
+  );
+}
+
+function WinGrid({ cells, wins, today, label }) {
+  const list = wins.length ? wins.map((k) => Number(k.slice(8))).join(', ') : 'belum ada';
+  return (
+    <div className="cal-grid" role="img" aria-label={`${label}, tanggal menang: ${list}`}>
+      {[1, 2, 3, 4, 5, 6, 0].map((d) => <span key={d} className="cal-dow">{HARI_PENDEK[d]}</span>)}
+      {cells.map((k, i) => {
+        if (!k) return <span key={`e${i}`} />;
+        const state = wins.includes(k) ? ' won' : k > today ? ' later' : '';
+        return <span key={k} className={`win-day${state}${k === today ? ' now' : ''}`}>{Number(k.slice(8))}</span>;
+      })}
+    </div>
+  );
+}
+
+// Disimpan di dokumen hari Senin minggu itu sebagai weekWin.
+function WeekPick({ today, week }) {
+  const { days, tasks, contents, api } = useData();
+  const [editing, setEditing] = useState(false);
+  const [all, setAll] = useState(false);
+  const saved = days[week[0]]?.weekWin;
+  const list = winCandidates(days, tasks, contents, today);
+  const pick = (weekWin) => { saveDay(api, days, week[0], { weekWin }); setEditing(false); };
+  if (saved && !editing) {
+    return (
+      <div className="win-block">
+        <h3>Kemenangan minggu ini</h3>
+        <p className="win-pick">{saved}</p>
+        <button type="button" className="link-btn" onClick={() => setEditing(true)} aria-label="Ganti kemenangan minggu ini">Ganti</button>
+      </div>
+    );
+  }
+  return (
+    <div className="win-block">
+      <h3>Kemenangan minggu ini</h3>
+      {!list.length ? <p className="note">Belum ada yang selesai minggu ini. Pilihannya muncul setelah ada prioritas atau rutinitas yang dicentang.</p> : (
+        <>
+          <p className="note">Pilih satu yang paling ingin kamu ingat.</p>
+          <div className="chips" role="group" aria-label="Pilihan kemenangan minggu ini">
+            {(all ? list : list.slice(0, MAX_PICKS)).map((t) => <Chip key={t} active={t === saved} onClick={() => pick(t)}>{t}</Chip>)}
+          </div>
+        </>
+      )}
+      {(list.length > MAX_PICKS && !all) && <button type="button" className="link-btn" onClick={() => setAll(true)}>Lihat {list.length - MAX_PICKS} lainnya</button>}
+      {editing && <button type="button" className="link-btn" onClick={() => setEditing(false)}>Batal ganti</button>}
+    </div>
   );
 }
 
@@ -225,7 +323,7 @@ function History({ today, onOpen }) {
             <li key={d.date}>
               <span className="row-date">{fmtShort(d.date)}</span>
               <button type="button" className="row-main" onClick={() => { onOpen(d.date); window.scrollTo(0, 0); }}>
-                <span className="row-title">{d.evaluation.score} {SCORE_LABEL[d.evaluation.score]}</span>
+                <span className="row-title"><span aria-hidden="true">{SCORE_EMOJI[d.evaluation.score]}</span> {d.evaluation.score} {SCORE_LABEL[d.evaluation.score]}</span>
                 {d.evaluation.done && <span className="meta"><span className="clip">{d.evaluation.done}</span></span>}
               </button>
             </li>

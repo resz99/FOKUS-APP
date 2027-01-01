@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useData } from '../lib/store.jsx';
 import { ACCOUNTS, ACCOUNT_KEYS } from '../lib/constants.js';
-import { todayKey, fmtLong, fmtShort, toKey, HARI_PENDEK } from '../lib/dates.js';
+import { todayKey, fmtLong, fmtShort, monthCells, HARI_PENDEK } from '../lib/dates.js';
 import { AccountMarker, Empty, Section, Segmented } from '../components/ui.jsx';
 import { IconClose, IconNext, IconPrev } from '../components/icons.jsx';
 import { PostModal, IdeaModal } from '../components/ContentForms.jsx';
@@ -118,12 +118,7 @@ function Calendar({ items, today, onOpen }) {
   const [cursor, setCursor] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
   const [sel, setSel] = useState(today);
   const year = cursor.getFullYear(), month = cursor.getMonth();
-  const first = new Date(year, month, 1);
-  const offset = (first.getDay() + 6) % 7;
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const cells = [];
-  for (let i = 0; i < offset; i++) cells.push(null);
-  for (let d = 1; d <= daysInMonth; d++) cells.push(toKey(new Date(year, month, d)));
+  const cells = monthCells(year, month);
   const byDay = {};
   items.forEach((c) => {
     const k = c.status === 'posted' ? c.postedDate : c.scheduledDate;

@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useData, saveDay } from '../lib/store.jsx';
 import { analyze, weekWorkout } from '../lib/goals.js';
 import { MAX_PRIORITIES, entryForDate, prioritiesIn, prioritiesWithTasks, removeTask, syncPriority, toEntry, uniqueEntries } from '../lib/priorities.js';
 import { missedInRow, withOldDays } from '../lib/routines.js';
+import { dayWin } from '../lib/wins.js';
 import { todayKey, addDays, fmtDays, fmtLong, fmtShort, fmtTime, dayOfWeek, HARI_PENDEK } from '../lib/dates.js';
 import { ACCOUNTS } from '../lib/constants.js';
 import { AccountMarker, Check, Chip, Empty, Field, FieldGroup, Figure, Modal, Progress, Section, Segmented, toast, fmtMin } from '../components/ui.jsx';
@@ -13,18 +14,51 @@ import Tally from '../components/Tally.jsx';
 
 export default function Today() {
   const today = todayKey();
-  const [hari, tanggal] = fmtLong(today).split(', ');
   return (
     <div className="page">
-      <div className="page-head">
-        <h1>{hari}, <span className="muted-part">{tanggal}</span></h1>
-      </div>
+      <DayHead today={today} />
       <div className="columns today">
         <Priorities today={today} />
         <Quota today={today} />
         <Tasks today={today} />
         <Routines today={today} />
         <WorkoutMini today={today} />
+      </div>
+    </div>
+  );
+}
+
+function DayHead({ today }) {
+  const { days, tasks, contents } = useData();
+  const { total, priorities, routines, left, needRoutine, win } = dayWin(days, tasks, today);
+  const posted = contents.filter((c) => c.status === 'posted' && c.postedDate === today).length;
+  const date = useRef(null);
+  const wasWin = useRef(win);
+  const [marked, setMarked] = useState(win);
+
+  useEffect(() => {
+    const isNew = win && !wasWin.current;
+    wasWin.current = win;
+    if (!win) return setMarked(false);
+    if (isNew) toast('Hari ini menang. Tanggalnya sudah distabilo.', 'win');
+    // Centang terakhir sering ada jauh di bawah, jadi sapuannya menunggu sampai tanggalnya terlihat
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setMarked(true); io.disconnect(); } }, { threshold: 1 });
+    io.observe(date.current);
+    return () => io.disconnect();
+  }, [win]);
+
+  let note = '';
+  if (win) {
+    note = `Hari ini menang: ${[`${priorities} prioritas`, posted && `${posted} konten`, routines && `${routines} rutinitas`].filter(Boolean).join(', ')}.`;
+  } else if (left) note = `${left} prioritas lagi${needRoutine ? ' dan 1 rutinitas' : ''} untuk menang hari ini.`;
+  else if (total) note = 'Tinggal 1 rutinitas untuk menang hari ini. Versi 2 menit juga dihitung.';
+
+  const [hari, tanggal] = fmtLong(today).split(', ');
+  return (
+    <div className="page-head">
+      <div>
+        <h1><span ref={date} className={marked ? 'sweep on' : 'sweep'}>{hari}, <span className="muted-part">{tanggal}</span></span></h1>
+        {note && <p>{note}</p>}
       </div>
     </div>
   );
@@ -53,7 +87,9 @@ function Priorities({ today }) {
     } else {
       saveDay(api, days, today, { priorities: prioritiesIn(days[today]).map((x, j) => (j === i ? { ...x, done } : x)) });
     }
-    if (done && pr.every((x, j) => j === i || x.done)) toast('Semua prioritas hari ini selesai', 'success');
+    if (done && pr.every((x, j) => j === i || x.done) && dayWin(days, tasks, today).needRoutine) {
+      toast('Semua prioritas selesai. Tinggal 1 rutinitas untuk menang hari ini.', 'success');
+    }
   };
   // Prioritas dari versi lama belum punya tugas, jadi dibuatkan saat pertama kali dibuka.
   const open = (i) => {

@@ -31,6 +31,12 @@ export function weekDays(key = todayKey()) {
   const s = weekStart(key);
   return Array.from({ length: 7 }, (_, i) => addDays(s, i));
 }
+// Tanggal dalam satu bulan untuk kalender Senin sampai Minggu; null mengisi kotak sebelum tanggal 1.
+export function monthCells(year, month) {
+  const offset = (new Date(year, month, 1).getDay() + 6) % 7;
+  const count = new Date(year, month + 1, 0).getDate();
+  return [...Array(offset).fill(null), ...Array.from({ length: count }, (_, i) => toKey(new Date(year, month, i + 1)))];
+}
 const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 const HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 export const HARI_PENDEK = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];

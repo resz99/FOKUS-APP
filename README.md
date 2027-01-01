@@ -11,6 +11,7 @@ Aplikasi produktivitas pribadi (PWA): 3 prioritas harian, kuota konten otomatis,
 src/pages/        Hari Ini, Target, Konten, Sehat, Evaluasi, Pengaturan
 src/lib/goals.js  Perhitungan progress, kuota harian, on-track, cek realistis
 src/lib/routines.js  Riwayat rutinitas, versi 2 menit, deteksi terlewat
+src/lib/wins.js   Aturan hari menang dan pilihan kemenangan mingguan
 src/lib/backend.js  Firestore (cloud) & localStorage (mode demo)
 scripts/          Pengirim notifikasi terjadwal
 ```
