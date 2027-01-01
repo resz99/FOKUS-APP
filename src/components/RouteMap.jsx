@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { tr } from '../lib/i18n.js';
 import { decodePolyline } from '../lib/workout.js';
 
 // Peta selalu terang di kedua tema, jadi warna rutenya tetap: stabilo dengan tepi tinta.
@@ -26,17 +27,17 @@ export default function RouteMap({ polyline, height = 260 }) {
         }).addTo(map);
         const line = L.polyline(pts, { color: INK, weight: 9 }).addTo(map);
         L.polyline(pts, { color: MARK, weight: 5 }).addTo(map);
-        L.circleMarker(pts[0], { radius: 6, color: INK, weight: 3, fillColor: '#fff', fillOpacity: 1 }).bindTooltip('Mulai').addTo(map);
-        L.circleMarker(pts[pts.length - 1], { radius: 6, color: '#fff', weight: 2, fillColor: INK, fillOpacity: 1 }).bindTooltip('Selesai').addTo(map);
+        L.circleMarker(pts[0], { radius: 6, color: INK, weight: 3, fillColor: '#fff', fillOpacity: 1 }).bindTooltip(tr('Mulai', 'Start')).addTo(map);
+        L.circleMarker(pts[pts.length - 1], { radius: 6, color: '#fff', weight: 2, fillColor: INK, fillOpacity: 1 }).bindTooltip(tr('Selesai', 'Finish')).addTo(map);
         map.fitBounds(line.getBounds(), { padding: [20, 20] });
-      } catch (e) { setErr('Peta gagal dimuat. Periksa koneksi internet.'); }
+      } catch (e) { setErr(tr('Peta gagal dimuat. Periksa koneksi internet.', 'The map could not be loaded. Check your internet connection.')); }
     })();
     return () => { cancelled = true; if (map) map.remove(); };
   }, [polyline]);
   if (!polyline) return null;
   return (
     <>
-      <div ref={el} className="route-map" style={{ height }} role="img" aria-label="Peta rute olahraga" />
+      <div ref={el} className="route-map" style={{ height }} role="img" aria-label={tr('Peta rute olahraga', 'Workout route map')} />
       {err && <p className="small danger-text" role="alert">{err}</p>}
     </>
   );

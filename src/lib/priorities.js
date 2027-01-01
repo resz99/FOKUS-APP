@@ -1,5 +1,6 @@
 import { saveDay } from './store.jsx';
 import { toast } from '../components/ui.jsx';
+import { tr } from './i18n.js';
 
 export const MAX_PRIORITIES = 3;
 const sameText = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -21,7 +22,7 @@ function moveTask(api, task, date) {
   const patch = { dueDate: date, inCalendar: false, remindedOn: null };
   if (date > task.dueDate) patch.postponeCount = (task.postponeCount || 0) + 1;
   api.update('tasks', task.id, patch);
-  if (task.inCalendar) toast(`Tanggal “${task.title}” berubah. Ubah juga acaranya di Kalender iPhone.`, 'info');
+  if (task.inCalendar) toast(tr(`Tanggal “${task.title}” berubah. Ubah juga acaranya di Kalender iPhone.`, `The date of “${task.title}” changed. Update the event in iPhone Calendar too.`), 'info');
 }
 
 // Memakai tugas yang sudah ada (dari id atau nama yang sama) supaya tidak tercatat dua kali.

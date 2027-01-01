@@ -1,10 +1,11 @@
 // Perhitungan progress, kuota harian, status on-track, dan cek realistis.
 // Dipakai oleh aplikasi DAN skrip pengingat (scripts/send-reminders.mjs).
 import { todayKey, diffDays, weekStart, weekDays, addDays, fmtDate } from './dates.js';
+import { tr } from './i18n.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const round1 = (v) => Math.round(v * 10) / 10;
-const desimal = (v) => String(round1(v)).replace('.', ',');
+const desimal = (v) => tr(String(round1(v)).replace('.', ','), String(round1(v)));
 
 export function postedInGoal(goal, contents) {
   return contents.filter(
@@ -69,9 +70,10 @@ function analyzeCount(goal, data, today) {
 }
 
 function realismCount(perDay) {
-  if (perDay > 4) return { realism: 'unrealistic', realismMsg: `Butuh sekitar ${desimal(perDay)} per hari, dan itu sangat berat. Coba turunkan jumlahnya atau mundurkan tenggatnya.` };
-  if (perDay > 2.5) return { realism: 'challenging', realismMsg: `Butuh sekitar ${desimal(perDay)} per hari. Coba produksi beberapa sekaligus dalam satu sesi.` };
-  return { realism: 'ok', realismMsg: `Butuh sekitar ${desimal(perDay * 7)} per minggu.` };
+  const n = desimal(perDay);
+  if (perDay > 4) return { realism: 'unrealistic', realismMsg: tr(`Butuh sekitar ${n} per hari, dan itu sangat berat. Coba turunkan jumlahnya atau mundurkan tenggatnya.`, `Needs about ${n} a day, which is very hard to keep up. Try a lower number or a later deadline.`) };
+  if (perDay > 2.5) return { realism: 'challenging', realismMsg: tr(`Butuh sekitar ${n} per hari. Coba produksi beberapa sekaligus dalam satu sesi.`, `Needs about ${n} a day. Try making several in one session.`) };
+  return { realism: 'ok', realismMsg: tr(`Butuh sekitar ${desimal(perDay * 7)} per minggu.`, `Needs about ${desimal(perDay * 7)} a week.`) };
 }
 
 function analyzeWeight(goal, data, today) {
@@ -99,9 +101,10 @@ function analyzeWeight(goal, data, today) {
 
 function realismWeight(perWeek, need, fromKey) {
   const suggest = addDays(fromKey, Math.ceil(need / 0.75) * 7);
-  if (perWeek > 1) return { realism: 'unrealistic', realismMsg: `Butuh ${desimal(perWeek)} kg per minggu, melebihi batas aman 0,5 sampai 1 kg. Tenggat yang disarankan: ${fmtDate(suggest)}.`, suggestDeadline: suggest };
-  if (perWeek > 0.75) return { realism: 'challenging', realismMsg: `Butuh ${desimal(perWeek)} kg per minggu. Masih aman tapi ketat, jadi jaga pola makan dan tidur.` };
-  return { realism: 'ok', realismMsg: `Butuh sekitar ${desimal(perWeek)} kg per minggu, dalam batas aman.` };
+  const kg = desimal(perWeek);
+  if (perWeek > 1) return { realism: 'unrealistic', realismMsg: tr(`Butuh ${kg} kg per minggu, melebihi batas aman 0,5 sampai 1 kg. Tenggat yang disarankan: ${fmtDate(suggest)}.`, `Needs ${kg} kg a week, above the safe range of 0.5 to 1 kg. Suggested deadline: ${fmtDate(suggest)}.`), suggestDeadline: suggest };
+  if (perWeek > 0.75) return { realism: 'challenging', realismMsg: tr(`Butuh ${kg} kg per minggu. Masih aman tapi ketat, jadi jaga pola makan dan tidur.`, `Needs ${kg} kg a week. Still safe but tight, so look after your meals and sleep.`) };
+  return { realism: 'ok', realismMsg: tr(`Butuh sekitar ${kg} kg per minggu, dalam batas aman.`, `Needs about ${kg} kg a week, within the safe range.`) };
 }
 
 function analyzeWeekly(goal, data, today) {
@@ -123,19 +126,19 @@ function analyzeWeekly(goal, data, today) {
   const done = remainingMin === 0 && remainingStr === 0;
   const expected = (tMin * dayIdx) / 7;
   const status = done ? 'done' : wk.minutes >= expected ? 'ontrack' : 'behind';
-  let realism = 'ok', realismMsg = 'Sesuai anjuran WHO: 150–300 menit per minggu, ditambah latihan otot 2x.';
-  if (tMin > 600) { realism = 'challenging'; realismMsg = 'Lebih dari 10 jam per minggu, rawan cedera dan kelelahan kalau belum terbiasa.'; }
-  else if (tMin < 150) { realism = 'challenging'; realismMsg = 'Di bawah anjuran minimum WHO, yaitu 150 menit per minggu.'; }
+  let realism = 'ok', realismMsg = tr('Sesuai anjuran WHO: 150–300 menit per minggu, ditambah latihan otot 2x.', 'In line with WHO advice: 150–300 minutes a week, plus strength training twice.');
+  if (tMin > 600) { realism = 'challenging'; realismMsg = tr('Lebih dari 10 jam per minggu, rawan cedera dan kelelahan kalau belum terbiasa.', 'More than 10 hours a week. Risk of injury and exhaustion if you are not used to it.'); }
+  else if (tMin < 150) { realism = 'challenging'; realismMsg = tr('Di bawah anjuran minimum WHO, yaitu 150 menit per minggu.', 'Below the WHO minimum of 150 minutes a week.'); }
   return {
     kind: 'weekly', minutes: wk.minutes, strength: wk.strength, targetMin: tMin, targetStr: tStr, pct,
     remainingMin, remainingStr, daysLeft, perDay: Math.ceil(remainingMin / daysLeft), streak, status, realism, realismMsg,
   };
 }
 
-export const STATUS_LABEL = {
-  ontrack: 'Sesuai jadwal',
-  behind: 'Tertinggal',
-  done: 'Tercapai',
-  notstarted: 'Belum mulai',
-  ended: 'Lewat tenggat',
-};
+export const statusLabel = (status) => ({
+  ontrack: tr('Sesuai jadwal', 'On schedule'),
+  behind: tr('Tertinggal', 'Behind'),
+  done: tr('Tercapai', 'Reached'),
+  notstarted: tr('Belum mulai', 'Not started'),
+  ended: tr('Lewat tenggat', 'Past deadline'),
+}[status]);

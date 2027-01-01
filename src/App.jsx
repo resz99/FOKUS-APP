@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signInWithRedirect, signOut } from 'firebase/auth';
 import { auth } from './lib/firebase.js';
 import { isFirebaseConfigured } from './firebase-config.js';
 import { firestoreBackend, localBackend } from './lib/backend.js';
+import { applyLang, getLang, onLangChange, tr } from './lib/i18n.js';
 import { DataProvider, useData } from './lib/store.jsx';
 import { listenForeground } from './lib/push.js';
 import { handleStravaCallback } from './lib/strava.js';
@@ -16,13 +17,13 @@ import Review from './pages/Review.jsx';
 import Settings from './pages/Settings.jsx';
 
 const PAGES = [
-  { id: 'hari-ini', label: 'Hari ini', icon: IconToday, Comp: Today },
-  { id: 'target', label: 'Target', icon: IconTarget, Comp: Goals },
-  { id: 'konten', label: 'Konten', icon: IconContent, Comp: Content },
-  { id: 'sehat', label: 'Sehat', icon: IconHealth, Comp: Health },
-  { id: 'evaluasi', label: 'Evaluasi', icon: IconReview, Comp: Review },
+  { id: 'hari-ini', get label() { return tr('Hari ini', 'Today'); }, icon: IconToday, Comp: Today },
+  { id: 'target', get label() { return tr('Target', 'Goals'); }, icon: IconTarget, Comp: Goals },
+  { id: 'konten', get label() { return tr('Konten', 'Content'); }, icon: IconContent, Comp: Content },
+  { id: 'sehat', get label() { return tr('Sehat', 'Health'); }, icon: IconHealth, Comp: Health },
+  { id: 'evaluasi', get label() { return tr('Evaluasi', 'Review'); }, icon: IconReview, Comp: Review },
 ];
-const SETTINGS = { id: 'pengaturan', label: 'Pengaturan', icon: IconGear, Comp: Settings };
+const SETTINGS = { id: 'pengaturan', get label() { return tr('Pengaturan', 'Settings'); }, icon: IconGear, Comp: Settings };
 
 function useHashRoute() {
   const read = () => window.location.hash.replace(/^#\/?/, '') || 'hari-ini';
@@ -36,6 +37,8 @@ function useHashRoute() {
 }
 
 export default function App() {
+  // Ganti bahasa menggambar ulang semua halaman dari sini
+  useSyncExternalStore(onLangChange, getLang);
   const [user, setUser] = useState(isFirebaseConfigured ? undefined : { uid: 'demo', demo: true });
 
   useEffect(() => {
@@ -65,15 +68,18 @@ export default function App() {
 
 function Shell({ user }) {
   const route = useHashRoute();
-  const { loading, loadError, api } = useData();
+  const { loading, loadError, api, settings } = useData();
   useEffect(() => { handleStravaCallback(api, toast); }, [api]);
+  // Bahasa yang dipilih di perangkat lain ikut dipakai di sini
+  useEffect(() => { if (settings.language) applyLang(settings.language); }, [settings.language]);
   const page = [...PAGES, SETTINGS].find((p) => p.id === route) || PAGES[0];
-  useEffect(() => { document.title = `${page.label} · Fokus`; }, [page]);
+  const { label } = page;
+  useEffect(() => { document.title = `${label} · Fokus`; }, [label]);
   const Comp = page.Comp;
   const current = (p) => (page.id === p.id ? 'page' : undefined);
   return (
     <div className="app">
-      <nav className="sidebar" aria-label="Navigasi utama">
+      <nav className="sidebar" aria-label={tr('Navigasi utama', 'Main navigation')}>
         <div className="brand"><Logo /> Fokus</div>
         {[...PAGES, SETTINGS].map((p) => (
           <a key={p.id} href={`#/${p.id}`} className="nav-item" aria-current={current(p)}><p.icon /> {p.label}</a>
@@ -82,22 +88,22 @@ function Shell({ user }) {
       <div className="shell">
         <header className="topbar">
           <div className="brand"><Logo /> Fokus</div>
-          {user.demo && <span className="demo-note" title="Data hanya tersimpan di browser ini">Mode demo</span>}
-          <a href="#/pengaturan" className="icon-btn" aria-label="Pengaturan" aria-current={current(SETTINGS)}><IconGear /></a>
+          {user.demo && <span className="demo-note" title={tr('Data hanya tersimpan di browser ini', 'Data is only saved in this browser')}>{tr('Mode demo', 'Demo mode')}</span>}
+          <a href="#/pengaturan" className="icon-btn" aria-label={SETTINGS.label} aria-current={current(SETTINGS)}><IconGear /></a>
         </header>
         <main>
           {loading && loadError && (
             <div className="state" role="alert">
-              <p>Data belum bisa dimuat. Periksa koneksi internet, lalu muat ulang.</p>
+              <p>{tr('Data belum bisa dimuat. Periksa koneksi internet, lalu muat ulang.', 'Your data could not be loaded. Check your internet connection, then reload.')}</p>
               <p className="small">{loadError}</p>
-              <button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>Muat ulang</button>
+              <button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>{tr('Muat ulang', 'Reload')}</button>
             </div>
           )}
-          {loading && !loadError && <div className="state" role="status">Memuat datamu</div>}
+          {loading && !loadError && <div className="state" role="status">{tr('Memuat datamu', 'Loading your data')}</div>}
           {!loading && <Comp user={user} />}
         </main>
       </div>
-      <nav className="bottomnav" aria-label="Navigasi bawah">
+      <nav className="bottomnav" aria-label={tr('Navigasi bawah', 'Bottom navigation')}>
         {PAGES.map((p) => (
           <a key={p.id} href={`#/${p.id}`} aria-current={current(p)}><p.icon /><span>{p.label}</span></a>
         ))}
@@ -107,7 +113,7 @@ function Shell({ user }) {
 }
 
 function Splash() {
-  return <div className="splash" role="status" aria-label="Memuat Fokus"><Logo size={48} /></div>;
+  return <div className="splash" role="status" aria-label={tr('Memuat Fokus', 'Loading Fokus')}><Logo size={48} /></div>;
 }
 
 function Login() {
@@ -121,7 +127,7 @@ function Login() {
       if (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment') {
         await signInWithRedirect(auth, provider);
       } else {
-        toast('Login gagal: ' + (e.code || e.message), 'error');
+        toast(tr('Login gagal: ', 'Sign-in failed: ') + (e.code || e.message), 'error');
       }
     } finally { setBusy(false); }
   };
@@ -129,9 +135,9 @@ function Login() {
     <main className="login">
       <div>
         <h1><span className="mark">Fokus</span></h1>
-        <p>Agenda untuk tugas harian, target, konten, dan kesehatan. Isinya sama di HP dan laptop.</p>
+        <p>{tr('Agenda untuk tugas harian, target, konten, dan kesehatan. Isinya sama di HP dan laptop.', 'A planner for daily tasks, goals, content, and health. The same on your phone and laptop.')}</p>
         <button type="button" className="btn btn-primary" onClick={login} disabled={busy}>
-          {busy ? 'Menghubungkan' : 'Masuk dengan Google'}
+          {busy ? tr('Menghubungkan', 'Connecting') : tr('Masuk dengan Google', 'Sign in with Google')}
         </button>
       </div>
       <Toasts />

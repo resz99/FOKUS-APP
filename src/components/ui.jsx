@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ACCOUNTS } from '../lib/constants.js';
+import { locale, tr } from '../lib/i18n.js';
 import { IconCheck, IconClose } from './icons.jsx';
 
 // ---------- Toast sederhana ----------
@@ -60,7 +61,7 @@ export function Modal({ title, onClose, children, footer }) {
       <div className="modal" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={box}>
         <div className="modal-head">
           <h2>{title}</h2>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Tutup"><IconClose /></button>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label={tr('Tutup', 'Close')}><IconClose /></button>
         </div>
         <div className="modal-body">{children}</div>
         {footer && <div className="modal-foot">{footer}</div>}
@@ -153,12 +154,13 @@ export function Progress({ value, label }) {
 }
 
 // ---------- Angka ----------
-export const num = (v, digits = 1) => Number(v).toLocaleString('id-ID', { maximumFractionDigits: digits });
+export const num = (v, digits = 1) => Number(v).toLocaleString(locale(), { maximumFractionDigits: digits });
 
 export const fmtMin = (m) => {
   m = Math.round(m || 0);
   const h = Math.floor(m / 60);
   const r = m % 60;
   if (!h) return `${r}m`;
-  return r ? `${h}j ${r}m` : `${h}j`;
+  const hours = h + tr('j', 'h');
+  return r ? `${hours} ${r}m` : hours;
 };

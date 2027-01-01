@@ -1,6 +1,7 @@
 // Menentukan notifikasi apa saja yang perlu dikirim pada saat ini (tanpa I/O → mudah dites).
 import { todayKey, addDays, diffDays, dayOfWeek } from '../src/lib/dates.js';
 import { missedInRow } from '../src/lib/routines.js';
+import { setLang, tr } from '../src/lib/i18n.js';
 import { buildMessage, taskMessage } from './reminder-messages.mjs';
 
 export const WINDOW = 120; // toleransi keterlambatan GitHub (menit)
@@ -9,6 +10,7 @@ const toMin = (hm) => { const [h, m] = String(hm).split(':').map(Number); return
 // data: { goals, contents, workouts, weights, tasks, days:{[key]:dayDoc}, settings, log }
 // return: { jobs: [{ msg, tag, taskId?, date? }], log, logChanged }
 export function planJobs(mode, data, now = new Date()) {
+  setLang(data.settings?.language); // setiap pengguna dikirimi dalam bahasanya sendiri
   const today = todayKey(now);
   const yesterday = addDays(today, -1);
   const nowMin = now.getHours() * 60 + now.getMinutes();
@@ -25,7 +27,7 @@ export function planJobs(mode, data, now = new Date()) {
   if (['pagi', 'malam', 'mingguan'].includes(mode)) {
     // Mode tes: kirim sekarang juga
     const msg = buildMessage(mode, { ...data, day: dayOf(today) }, today)
-      || { title: '🌙 Evaluasi hari ini sudah diisi', body: 'Mantap! (notifikasi tes)' };
+      || { title: tr('🌙 Evaluasi hari ini sudah diisi', '🌙 Today’s review is done'), body: tr('Mantap! (notifikasi tes)', 'Nice! (test notification)') };
     jobs.push({ msg, tag: `fokus-${mode}` });
   }
 

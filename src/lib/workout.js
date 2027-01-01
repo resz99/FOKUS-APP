@@ -1,5 +1,6 @@
 // Helper format & pemetaan aktivitas olahraga (dipakai aplikasi DAN skrip sinkron Strava).
 import { PACE_TYPES } from './constants.js';
+import { tr } from './i18n.js';
 
 // Strava sport_type → jenis olahraga Fokus
 const STRAVA_MAP = {
@@ -37,7 +38,8 @@ export function mapStravaActivity(a) {
   };
 }
 
-export const fmtKm = (m) => (m ? `${(m / 1000).toFixed(m >= 10000 ? 1 : 2).replace('.', ',')} km` : null);
+const desimal = (s) => tr(s.replace('.', ','), s);
+export const fmtKm = (m) => (m ? `${desimal((m / 1000).toFixed(m >= 10000 ? 1 : 2))} km` : null);
 
 export function fmtPaceOrSpeed(w) {
   const sec = w.movingSec || (w.minutes ? w.minutes * 60 : 0);
@@ -48,7 +50,7 @@ export function fmtPaceOrSpeed(w) {
     return `${Math.floor(pace / 60)}:${String(Math.round(pace % 60)).padStart(2, '0')} /km`;
   }
   const kmh = (w.distanceM / 1000) / (sec / 3600);
-  return `${kmh.toFixed(1).replace('.', ',')} km/j`;
+  return `${desimal(kmh.toFixed(1))} ${tr('km/j', 'km/h')}`;
 }
 
 export function fmtDuration(w) {
@@ -57,7 +59,7 @@ export function fmtDuration(w) {
   const m = Math.floor((sec % 3600) / 60);
   const s = Math.round(sec % 60);
   if (h) return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-  return w.movingSec ? `${m}:${String(s).padStart(2, '0')}` : `${m} menit`;
+  return w.movingSec ? `${m}:${String(s).padStart(2, '0')}` : `${m} ${tr('menit', 'min')}`;
 }
 
 // Google encoded polyline → [[lat, lng], ...]

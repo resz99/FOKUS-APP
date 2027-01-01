@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { COLLECTIONS } from './backend.js';
 import { DEFAULT_GOALS } from './constants.js';
+import { tr } from './i18n.js';
 import { toast } from '../components/ui.jsx';
 
 const DataCtx = createContext(null);
@@ -14,7 +15,7 @@ export function DataProvider({ backend, children }) {
       backend.subscribe(
         name,
         (items) => setData((d) => ({ ...d, [name]: items })),
-        (err) => { setLoadError(err.message); toast('Gagal memuat data: ' + err.message, 'error'); },
+        (err) => { setLoadError(err.message); toast(tr('Gagal memuat data: ', 'Could not load data: ') + err.message, 'error'); },
       ),
     );
     // Buat target awal saat pertama kali dipakai
@@ -33,7 +34,7 @@ export function DataProvider({ backend, children }) {
   const api = useMemo(() => {
     const wrap = (fn) => (...args) => {
       const p = fn(...args);
-      Promise.resolve(p).catch((e) => toast('Gagal menyimpan: ' + e.message, 'error'));
+      Promise.resolve(p).catch((e) => toast(tr('Gagal menyimpan: ', 'Could not save: ') + e.message, 'error'));
       return p;
     };
     return {

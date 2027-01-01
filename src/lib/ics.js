@@ -1,6 +1,7 @@
 // Membuat file kalender (.ics) agar tugas bisa masuk ke Kalender iPhone / Google Calendar
 // lengkap dengan pengingat yang berbunyi tepat di jam tugas.
 import { addDays, dayOfWeek } from './dates.js';
+import { tr } from './i18n.js';
 
 const BYDAY = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
 export const EVENT_MINUTES = 30;
@@ -69,7 +70,7 @@ export function buildIcs(task, today) {
     `DTEND;TZID=Asia/Jakarta:${stamp(endDate, endTime)}`,
     task.type === 'routine' ? `RRULE:FREQ=WEEKLY;BYDAY=${(task.days || []).map((d) => BYDAY[d]).join(',')}` : null,
     `SUMMARY:${esc(task.title)}`,
-    `DESCRIPTION:${esc('Pengingat dari aplikasi Fokus. Centang tugas ini di Fokus setelah selesai.')}`,
+    `DESCRIPTION:${esc(tr('Pengingat dari aplikasi Fokus. Centang tugas ini di Fokus setelah selesai.', 'Reminder from the Fokus app. Tick this task in Fokus when it is done.'))}`,
     'BEGIN:VALARM',
     'ACTION:DISPLAY',
     `DESCRIPTION:${esc(task.title)}`,
@@ -106,7 +107,7 @@ export function googleCalendarUrl(task, today) {
     text: task.title,
     dates: `${stamp(date, task.time)}/${stamp(endDate, endTime)}`,
     ctz: 'Asia/Jakarta',
-    details: 'Pengingat dari aplikasi Fokus',
+    details: tr('Pengingat dari aplikasi Fokus', 'Reminder from the Fokus app'),
   });
   if (task.type === 'routine') p.set('recur', `RRULE:FREQ=WEEKLY;BYDAY=${(task.days || []).map((d) => BYDAY[d]).join(',')}`);
   return `https://calendar.google.com/calendar/render?${p.toString()}`;

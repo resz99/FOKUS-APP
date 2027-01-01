@@ -1,4 +1,5 @@
 import { STRAVA_CLIENT_ID, STRAVA_SYNC_FROM } from '../strava-config.js';
+import { tr } from './i18n.js';
 
 export const stravaConfigured = Boolean(STRAVA_CLIENT_ID);
 
@@ -24,11 +25,11 @@ export function handleStravaCallback(api, toast) {
   const error = q.get('error');
   window.history.replaceState(null, '', `${window.location.pathname}#/sehat`);
   window.dispatchEvent(new HashChangeEvent('hashchange'));
-  if (api.mode === 'demo') return toast('Strava hanya bisa disambungkan di mode cloud.', 'error');
-  if (error || !code) return toast('Sambungan Strava dibatalkan.', 'error');
+  if (api.mode === 'demo') return toast(tr('Strava hanya bisa disambungkan di mode cloud.', 'Strava can only be connected in cloud mode.'), 'error');
+  if (error || !code) return toast(tr('Sambungan Strava dibatalkan.', 'Strava connection cancelled.'), 'error');
   if (!scope.includes('activity:read')) {
-    return toast('Izin "lihat aktivitas" belum dicentang. Coba sambungkan lagi dan centang semua izin.', 'error');
+    return toast(tr('Izin "lihat aktivitas" belum dicentang. Coba sambungkan lagi dan centang semua izin.', 'The "view activities" permission was not ticked. Connect again and tick every permission.'), 'error');
   }
   api.put('meta', 'strava', { status: 'pending', code, scope, requestedAt: Date.now(), syncFrom: STRAVA_SYNC_FROM });
-  toast('Strava diizinkan. Data masuk dalam 5 sampai 15 menit.', 'success');
+  toast(tr('Strava diizinkan. Data masuk dalam 5 sampai 15 menit.', 'Strava authorised. Data arrives in 5 to 15 minutes.'), 'success');
 }

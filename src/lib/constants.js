@@ -1,15 +1,27 @@
+import { tr } from './i18n.js';
+
 export const ACCOUNTS = {
   pmo: { label: 'PMO', color: 'var(--c-pmo)', platforms: ['Instagram', 'LinkedIn', 'TikTok'] },
-  pribadi: { label: 'Pribadi', color: 'var(--c-pribadi)', platforms: ['Instagram', 'TikTok', 'YT Shorts'] },
+  pribadi: { get label() { return tr('Pribadi', 'Personal'); }, color: 'var(--c-pribadi)', platforms: ['Instagram', 'TikTok', 'YT Shorts'] },
   clipper: { label: 'Clipper', color: 'var(--c-clipper)', platforms: ['YT Shorts'] },
 };
 export const ACCOUNT_KEYS = Object.keys(ACCOUNTS);
 
+// Nilai pilihan di bawah ini tersimpan di data dalam bahasa Indonesia. Terjemahannya hanya untuk tampilan, lewat labelOf.
 export const WORKOUT_TYPES = ['Jalan cepat', 'Lari', 'Sepak bola', 'Bersepeda', 'Renang', 'Latihan otot / Gym', 'Olahraga lain'];
 // Jenis yang menampilkan pace (menit/km); lainnya menampilkan kecepatan (km/jam)
 export const PACE_TYPES = ['Jalan cepat', 'Lari'];
 
 export const DELAY_REASONS = ['Lupa', 'Menunda', 'Terlalu banyak tugas', 'Capek', 'Ada urusan mendadak', 'Lainnya'];
+
+const EN = {
+  'Jalan cepat': 'Brisk walk', Lari: 'Run', 'Sepak bola': 'Football', Bersepeda: 'Cycling', Renang: 'Swimming',
+  'Latihan otot / Gym': 'Strength / Gym', 'Olahraga lain': 'Other exercise',
+  Lupa: 'Forgot', Menunda: 'Procrastinated', 'Terlalu banyak tugas': 'Too many tasks', Capek: 'Tired',
+  'Ada urusan mendadak': 'Something came up', Lainnya: 'Other',
+  konten: 'posts', menit: 'minutes',
+};
+export const labelOf = (value) => tr(value, EN[value] || value);
 
 // Target awal yang dibuat otomatis saat pertama kali login
 export const DEFAULT_GOALS = [

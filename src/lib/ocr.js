@@ -1,4 +1,5 @@
 // Membaca angka dari screenshot olahraga, sepenuhnya di perangkat (tanpa server).
+import { tr } from './i18n.js';
 import { parseWorkoutText } from './parse-workout.js';
 
 const BASE = `${import.meta.env.BASE_URL}ocr`;
@@ -65,7 +66,7 @@ function loadImage(file) {
     const url = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
-    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('File bukan gambar yang didukung.')); };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error(tr('File bukan gambar yang didukung.', 'This file is not a supported image.'))); };
     img.src = url;
   });
 }
