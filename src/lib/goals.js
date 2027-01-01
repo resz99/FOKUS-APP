@@ -93,7 +93,7 @@ function analyzeWeight(goal, data, today) {
   if (notStarted) return { ...base, status: 'notstarted', perWeek, ...realismWeight(span / (total / 7), span, goal.startDate) };
   if (daysLeft === 0) return { ...base, status: 'ended' };
   const expected = start + ((target - start) * elapsed) / total;
-  const status = (current - expected) * dir <= 0.3 ? 'ontrack' : 'behind';
+  const status = (expected - current) * dir <= 0.3 ? 'ontrack' : 'behind';
   return { ...base, status, perWeek, expected: round1(expected), ...real };
 }
 

@@ -29,11 +29,10 @@ async function loadUser(ref) {
   const [goals, contents, workouts, weights, tokens, tasks, meta] = await Promise.all(
     ['goals', 'contents', 'workouts', 'weights', 'tokens', 'tasks', 'meta'].map(get),
   );
-  const days = {};
-  for (const k of [addDays(today, -1), today]) {
-    const s = await ref.collection('days').doc(k).get();
-    days[k] = s.exists ? s.data() : {};
-  }
+  // 8 hari ke belakang: cukup untuk melihat jadwal terakhir rutinitas mingguan, dihitung dari kemarin
+  const keys = Array.from({ length: 9 }, (_, i) => addDays(today, -i));
+  const snaps = await Promise.all(keys.map((k) => ref.collection('days').doc(k).get()));
+  const days = Object.fromEntries(snaps.map((s, i) => [keys[i], s.exists ? s.data() : {}]));
   const strip = (o) => { if (!o) return {}; const { id, ...rest } = o; return rest; };
   return {
     goals: goals.filter((g) => !g.archived),

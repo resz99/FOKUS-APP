@@ -4,7 +4,9 @@ import { todayKey, addDays, fmtShort, fmtLong, weekStart, weekDays, HARI_PENDEK,
 import { entryForDate, prioritiesIn, uniqueEntries } from '../lib/priorities.js';
 import { DELAY_REASONS, ACCOUNTS, ACCOUNT_KEYS } from '../lib/constants.js';
 import { AccountMarker, Chip, Empty, Field, FieldGroup, Section, toast, num } from '../components/ui.jsx';
+import { HISTORY_WEEKS, routineHistory } from '../lib/routines.js';
 import { BarChart } from '../components/Charts.jsx';
+import RoutineMarks, { RoutineMark } from '../components/RoutineMarks.jsx';
 
 const SCORE_LABEL = ['', 'Berat', 'Kurang', 'Cukup', 'Baik', 'Hebat'];
 
@@ -22,6 +24,7 @@ export default function Review() {
       <div className="columns review">
         <EvalForm key={date} date={date} setDate={setDate} today={today} />
         <WeekStats today={today} />
+        <RoutineLog today={today} />
         <ContentWeeks today={today} />
         <Reasons today={today} />
         <History today={today} onOpen={setDate} />
@@ -121,6 +124,39 @@ function WeekStats({ today }) {
         <div><dt>Prioritas selesai</dt><dd>{prDone} dari {prTotal}</dd></div>
         <div><dt>Hari dievaluasi</dt><dd>{filled} dari 7</dd></div>
       </dl>
+    </Section>
+  );
+}
+
+function RoutineLog({ today }) {
+  const { tasks, days } = useData();
+  const list = tasks.filter((t) => t.type === 'routine' && t.active !== false)
+    .map((t) => ({ t, h: routineHistory(t, days, today) }));
+  return (
+    <Section title={`Riwayat rutinitas, ${HISTORY_WEEKS} minggu terakhir`}>
+      {!list.length ? <Empty>Belum ada rutinitas. <a href="#/hari-ini">Tambahkan di halaman Hari ini</a>.</Empty> : (
+        <>
+          <ul className="routine-log">
+            {list.map(({ t, h }) => {
+              const summary = h.total ? `${h.done} dari ${h.total} kali` : 'Belum ada catatan';
+              const mini = h.mini > 0 ? `, ${h.mini} versi 2 menit` : '';
+              return (
+                <li key={t.id}>
+                  <span className="row-title">{t.title}</span>
+                  {h.weeks.some((w) => w.length) && <RoutineMarks weeks={h.weeks} label={`${t.title}: ${summary}${mini}`} />}
+                  <span className="small muted">{summary}{mini}</span>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="legend">
+            <span><RoutineMark status="full" /> Penuh</span>
+            <span><RoutineMark status="mini" /> Versi 2 menit</span>
+            <span><RoutineMark status="missed" /> Terlewat</span>
+          </p>
+          <p className="note">Terlewat sekali itu wajar. Yang perlu dijaga, jangan sampai dua kali berturut-turut.</p>
+        </>
+      )}
     </Section>
   );
 }

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useData, saveDay } from '../lib/store.jsx';
 import { analyze, weekWorkout } from '../lib/goals.js';
 import { MAX_PRIORITIES, entryForDate, prioritiesIn, prioritiesWithTasks, removeTask, syncPriority, toEntry, uniqueEntries } from '../lib/priorities.js';
+import { missedInRow, withOldDays } from '../lib/routines.js';
 import { todayKey, addDays, fmtDays, fmtLong, fmtShort, fmtTime, dayOfWeek, HARI_PENDEK } from '../lib/dates.js';
 import { ACCOUNTS } from '../lib/constants.js';
 import { AccountMarker, Check, Chip, Empty, Field, FieldGroup, Figure, Modal, Progress, Section, Segmented, toast, fmtMin } from '../components/ui.jsx';
@@ -341,6 +342,8 @@ export function TaskModal({ today, onClose, defaultType = 'once', task, onCreate
   const [due, setDue] = useState(task?.dueDate || today);
   const [time, setTime] = useState(task?.time || '');
   const [daysSel, setDaysSel] = useState(task?.days || [1, 2, 3, 4, 5]);
+  const [cue, setCue] = useState(task?.cue || '');
+  const [mini, setMini] = useState(task?.mini || '');
   const [prioChoice, setPrioChoice] = useState(null);
   const todays = prioritiesIn(days[today]);
   const wasPriority = !!task && todays.some((p) => p.taskId === task.id);
@@ -351,7 +354,10 @@ export function TaskModal({ today, onClose, defaultType = 'once', task, onCreate
     if (type === 'routine' && !daysSel.length) return toast('Pilih minimal 1 hari', 'error');
     const data = type === 'once'
       ? { title: title.trim(), type, dueDate: due, time: time || null }
-      : { title: title.trim(), type, days: [...daysSel].sort(), time: time || null, active: true };
+      : {
+        title: title.trim(), type, days: [...daysSel].sort(), time: time || null, active: true,
+        cue: cue.trim().replace(/^(setelah|sesudah)\s+/i, ''), mini: mini.trim(),
+      };
     const dueToday = type === 'once' && due <= today;
     const onToday = dueToday ? isPriority && !full : wasPriority && task.dueDate === due;
     if (onToday && !wasPriority) data.dueDate = today;
@@ -362,6 +368,7 @@ export function TaskModal({ today, onClose, defaultType = 'once', task, onCreate
         toast('Jadwal berubah. Hapus acara lama di Kalender iPhone, lalu tambahkan lagi.', 'warn');
       }
       if (scheduleChanged) data.remindedOn = null;
+      if (type === 'routine' && String(task.days) !== String(data.days)) data.daysLog = withOldDays(task, today);
       api.update('tasks', task.id, data);
       if (type === 'once') syncPriority(api, days, today, { ...task, ...data }, onToday);
       onClose();
@@ -411,6 +418,12 @@ export function TaskModal({ today, onClose, defaultType = 'once', task, onCreate
               ))}
             </div>
           </FieldGroup>
+          <Field label="Dikerjakan setelah (opsional)" hint="Tempelkan ke hal yang sudah pasti kamu lakukan hari itu.">
+            <input value={cue} onChange={(e) => setCue(e.target.value)} placeholder="mis. kopi pagi" />
+          </Field>
+          <Field label="Versi 2 menit (opsional)" hint="Untuk hari yang berat. Tetap dihitung di riwayat.">
+            <input value={mini} onChange={(e) => setMini(e.target.value)} placeholder="mis. Pakai sepatu, jalan ke depan rumah" />
+          </Field>
           <TimeField value={time} onChange={setTime} />
         </>
       )}
@@ -452,7 +465,7 @@ function Routines({ today }) {
   const routines = tasks.filter((t) => t.type === 'routine' && t.active !== false);
   const todays = routines.filter((t) => (t.days || []).includes(dow)).sort(byTime);
   const doneMap = days[today]?.routineDone || {};
-  const toggle = (t) => saveDay(api, days, today, { routineDone: { ...doneMap, [t.id]: !doneMap[t.id] } });
+  const mark = (t, value) => saveDay(api, days, today, { routineDone: { ...doneMap, [t.id]: value } });
   return (
     <Section title="Rutinitas" className="s-routine" action={
       <div className="section-actions">
@@ -461,13 +474,33 @@ function Routines({ today }) {
       </div>}>
       {!todays.length ? <Empty>{routines.length ? 'Tidak ada rutinitas untuk hari ini.' : 'Belum ada rutinitas. Contohnya “Olahraga 30 menit” atau “Cek kalender konten”.'}</Empty> : (
         <ul className="rows">
-          {todays.map((t) => (
-            <li key={t.id}>
-              <Check checked={!!doneMap[t.id]} onChange={() => toggle(t)} label={t.title} />
-              <button type="button" className={doneMap[t.id] ? 'row-main done' : 'row-main'} onClick={() => setEditing(t)}><TaskTitle t={t} /></button>
-              <CalendarButton t={t} onCal={() => setCalFor(t)} />
-            </li>
-          ))}
+          {todays.map((t) => {
+            const done = doneMap[t.id];
+            const missed = done ? 0 : missedInRow(t, days, today);
+            return (
+              <li key={t.id}>
+                <Check checked={!!done} onChange={() => mark(t, !done)} label={t.title} />
+                <div className="row-body">
+                  <button type="button" className={done ? 'row-main done' : 'row-main'} onClick={() => setEditing(t)}>
+                    <TaskTitle t={t} />
+                    <span className="meta">
+                      {t.cue && !done && <span>Setelah {t.cue}</span>}
+                      {done === 'mini' && <span>Versi 2 menit selesai</span>}
+                      {missed === 1 && <span className="danger-text">Terakhir terlewat, jangan sampai dua kali</span>}
+                      {missed > 1 && <span className="danger-text">Terlewat {missed} kali berturut-turut, mulai lagi hari ini</span>}
+                    </span>
+                  </button>
+                  {t.mini && !done && (
+                    <button type="button" className="link-btn routine-mini" onClick={() => mark(t, 'mini')} aria-label={`Selesai dengan versi 2 menit: ${t.mini}`}>Cukup 2 menit: {t.mini}</button>
+                  )}
+                  {done === 'mini' && (
+                    <button type="button" className="link-btn routine-mini" onClick={() => mark(t, true)} aria-label={`Ternyata selesai penuh: ${t.title}`}>Ternyata selesai penuh</button>
+                  )}
+                </div>
+                <CalendarButton t={t} onCal={() => setCalFor(t)} />
+              </li>
+            );
+          })}
         </ul>
       )}
       {adding && <TaskModal today={today} defaultType="routine" onClose={() => setAdding(false)} onCreated={(t) => t.time && setCalFor(t)} />}

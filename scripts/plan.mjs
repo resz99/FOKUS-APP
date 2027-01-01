@@ -1,5 +1,6 @@
 // Menentukan notifikasi apa saja yang perlu dikirim pada saat ini (tanpa I/O → mudah dites).
 import { todayKey, addDays, diffDays, dayOfWeek } from '../src/lib/dates.js';
+import { missedInRow } from '../src/lib/routines.js';
 import { buildMessage, taskMessage } from './reminder-messages.mjs';
 
 export const WINDOW = 120; // toleransi keterlambatan GitHub (menit)
@@ -56,7 +57,8 @@ export function planJobs(mode, data, now = new Date()) {
         const pending = t.type === 'once'
           ? !t.done && t.dueDate === d
           : t.type === 'routine' && t.active !== false && (t.days || []).includes(dayOfWeek(d)) && !(dayOf(d).routineDone || {})[t.id];
-        if (pending) jobs.push({ msg: taskMessage(t), tag: `fokus-task-${t.id}`, taskId: t.id, date: d });
+        const missed = pending && t.type === 'routine' && missedInRow(t, data.days || {}, d) > 0;
+        if (pending) jobs.push({ msg: taskMessage(t, missed),tag: `fokus-task-${t.id}`, taskId: t.id, date: d });
       }
     }
   }

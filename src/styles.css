@@ -150,8 +150,8 @@ a, button, summary, select, label:has(input[type="checkbox"]), input[type="check
   .health .s-history { grid-column: 2; grid-row: 2; }
   .health .s-guide { grid-column: 1; grid-row: 3; }
   .health .s-recent { grid-column: 2; grid-row: 3; }
-  .review { grid-template-columns: 7fr 5fr; grid-template-rows: repeat(3, auto) 1fr; }
-  .review .s-form { grid-column: 1; grid-row: 1 / span 4; }
+  .review { grid-template-columns: 7fr 5fr; grid-template-rows: repeat(4, auto) 1fr; }
+  .review .s-form { grid-column: 1; grid-row: 1 / span 5; }
   .settings { grid-template-columns: 1fr 1fr; }
   .calendar { display: grid; grid-template-columns: 7fr 5fr; column-gap: 56px; align-items: start; }
   .calendar .section { border-top: 0; padding-top: 8px; }
@@ -308,6 +308,8 @@ textarea { resize: vertical; }
 .quota-name { display: flex; align-items: center; gap: 8px; font-weight: 500; }
 .quota-count { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; min-height: 28px; }
 
+.routine-mini { text-align: left; line-height: 20px; overflow-wrap: anywhere; color: var(--text-2); }
+
 /* ---------- Target ---------- */
 .goal { gap: 12px; }
 .goal-status { font-size: 14px; line-height: 20px; color: var(--text-2); display: inline-flex; align-items: center; gap: 4px; flex: none; }
@@ -343,6 +345,14 @@ textarea { resize: vertical; }
 .bars i { display: block; height: 8px; border-radius: 2px; background: var(--edge); transform-origin: 0 50%; }
 .bars li:first-child i { background: var(--text); }
 .bars b { text-align: right; }
+
+.routine-log { margin-top: -8px; }
+.routine-log li { display: flex; flex-direction: column; gap: 4px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.routine-marks { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.routine-marks svg, .legend svg { display: block; flex: none; }
+.mark-full, .mark-mini, .mark-missed, .mark-pending { fill: none; stroke: var(--text); stroke-width: 2; stroke-linecap: round; }
+.mark-missed { stroke: var(--danger); }
+.mark-pending { stroke: var(--faint); stroke-width: 1.5; }
 
 /* ---------- Grafik ---------- */
 .chart-box { width: 100%; overflow: hidden; }
