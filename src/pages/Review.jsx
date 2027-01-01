@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useData, saveDay } from '../lib/store.jsx';
 import { todayKey, addDays, fmtShort, fmtLong, weekStart, weekDays, HARI_PENDEK, dayOfWeek } from '../lib/dates.js';
+import { entryForDate, prioritiesIn, uniqueEntries } from '../lib/priorities.js';
 import { DELAY_REASONS, ACCOUNTS, ACCOUNT_KEYS } from '../lib/constants.js';
 import { AccountMarker, Chip, Empty, Field, FieldGroup, Section, toast, num } from '../components/ui.jsx';
 import { BarChart } from '../components/Charts.jsx';
@@ -33,14 +34,14 @@ function EvalForm({ date, setDate, today }) {
   const { days, contents, tasks, api } = useData();
   const day = days[date] || {};
   const ev = day.evaluation || {};
-  const pr = (day.priorities || []).filter((p) => p.text);
+  const pr = prioritiesIn(day);
   const postedToday = contents.filter((c) => c.status === 'posted' && c.postedDate === date);
-  const tasksDone = tasks.filter((t) => t.type === 'once' && t.done && t.doneDate === date);
+  const tasksDone = tasks.filter((t) => t.type === 'once' && t.done && t.doneDate === date && !pr.some((p) => p.taskId === t.id));
   const perAccount = ACCOUNT_KEYS.map((k) => [ACCOUNTS[k].label, postedToday.filter((c) => c.account === k).length]).filter(([, n]) => n);
   const autoSummary = [
     pr.length ? `Prioritas selesai: ${pr.filter((p) => p.done).length} dari ${pr.length}` : null,
     `Konten diposting: ${perAccount.length ? perAccount.map(([label, n]) => `${label} ${n}`).join(', ') : 0}`,
-    tasksDone.length ? `Tugas selesai: ${tasksDone.length}` : null,
+    tasksDone.length ? `${pr.length ? 'Tugas lain' : 'Tugas'} selesai: ${tasksDone.length}` : null,
   ].filter(Boolean);
 
   const [f, setF] = useState({
@@ -58,8 +59,10 @@ function EvalForm({ date, setDate, today }) {
     // Rencana besok langsung jadi 3 prioritas besok (bila belum diisi)
     const next = addDays(date, 1);
     const nextDay = days[next] || {};
-    if (tomorrowList.length && !(nextDay.priorities || []).some((p) => p.text)) {
-      saveDay(api, days, next, { priorities: tomorrowList.map((text) => ({ text, done: false })) });
+    if (tomorrowList.length && !prioritiesIn(nextDay).length) {
+      const list = uniqueEntries(tomorrowList.map((text) => ({ text, done: false })));
+      // Mengisi evaluasi lama tidak perlu membuat tugas yang tanggalnya sudah lewat
+      saveDay(api, days, next, { priorities: next < today ? list : list.map((p) => entryForDate(api, tasks, p, next)) });
     }
     toast('Evaluasi tersimpan. Selamat istirahat.', 'success');
   };
@@ -86,7 +89,7 @@ function EvalForm({ date, setDate, today }) {
           ))}
         </div>
       </FieldGroup>
-      <FieldGroup label="3 prioritas untuk besok" hint="Besok pagi langsung muncul di halaman Hari ini.">
+      <FieldGroup label="3 prioritas untuk besok" hint="Besok pagi langsung muncul di halaman Hari ini. Mau pasang jam pengingatnya sekarang? Buka tugas mendatang di halaman itu.">
         {f.tomorrow.map((t, i) => (
           <div key={i} className="numbered-input">
             <span aria-hidden="true">{i + 1}</span>

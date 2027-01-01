@@ -185,6 +185,7 @@ a, button, summary, select, label:has(input[type="checkbox"]), input[type="check
   .chip:not([aria-pressed="true"]):hover, .score:not([aria-pressed="true"]):hover { background: var(--raised); }
   .segmented button:not([aria-pressed="true"]):hover, .tabs button:hover { color: var(--text); }
   .row-main:hover .row-title { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+  .prio-text:not(.done):hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
   .check:hover .check-box { border-color: var(--text); }
 }
 @media (pointer: fine) and (min-width: 960px) {
@@ -238,8 +239,12 @@ textarea { resize: vertical; }
 .check[aria-checked="true"] .check-box { background: var(--text-2); border-color: var(--text-2); color: var(--bg); }
 
 .prio li { display: flex; align-items: flex-start; gap: 8px; padding: 8px 0; }
-.prio-text { padding-top: 5px; font-size: 24px; line-height: 34px; font-weight: 500; letter-spacing: -.01em; overflow-wrap: anywhere; min-width: 0; }
+.prio-text { display: block; width: 100%; padding: 5px 0; font-size: 24px; line-height: 34px; font-weight: 500; letter-spacing: -.01em; overflow-wrap: anywhere; min-width: 0; }
 .prio-text.done { color: var(--muted); font-weight: 400; text-decoration: line-through; text-decoration-thickness: 1.5px; }
+.prio-time { font-size: 14px; line-height: 20px; color: var(--muted); }
+.prio-time .row-time { color: var(--text); }
+.prio-remind { margin: -8px 0; color: var(--text-2); }
+.slot-text { flex: 1; min-width: 0; padding: 12px 0; overflow-wrap: anywhere; }
 .prio-form { display: flex; flex-direction: column; gap: 12px; max-width: 560px; }
 .section.s-prio { border-top: 0; padding-top: 0; gap: 8px; }
 

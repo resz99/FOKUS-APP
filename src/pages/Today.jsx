@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useData, saveDay } from '../lib/store.jsx';
 import { analyze, weekWorkout } from '../lib/goals.js';
+import { MAX_PRIORITIES, entryForDate, prioritiesIn, prioritiesWithTasks, removeTask, syncPriority, toEntry, uniqueEntries } from '../lib/priorities.js';
 import { todayKey, addDays, fmtDays, fmtLong, fmtShort, fmtTime, dayOfWeek, HARI_PENDEK } from '../lib/dates.js';
 import { ACCOUNTS } from '../lib/constants.js';
 import { AccountMarker, Check, Chip, Empty, Field, FieldGroup, Figure, Modal, Progress, Section, Segmented, toast, fmtMin } from '../components/ui.jsx';
@@ -29,49 +30,42 @@ export default function Today() {
 }
 
 // ---------------- 3 Prioritas ----------------
+const emptySlots = () => Array.from({ length: MAX_PRIORITIES }, () => ({ text: '' }));
+
 function Priorities({ today }) {
-  const { days, api } = useData();
-  const day = days[today] || {};
-  const pr = (day.priorities || []).filter((p) => p.text);
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(['', '', '']);
+  const { days, tasks, api } = useData();
+  const pr = prioritiesWithTasks(days[today], tasks);
+  const [form, setForm] = useState(null);
+  const [editing, setEditing] = useState(null);
+  const [calFor, setCalFor] = useState(null);
 
-  const startEdit = () => {
-    setDraft([0, 1, 2].map((i) => pr[i]?.text || ''));
-    setEditing(true);
-  };
-  const save = () => {
-    const list = draft.map((t) => t.trim()).filter(Boolean).slice(0, 3)
-      .map((text) => ({ text, done: pr.find((p) => p.text === text)?.done || false }));
-    saveDay(api, days, today, { priorities: list });
-    setEditing(false);
-  };
+  const startEdit = () => setForm({
+    slots: emptySlots().map((s, i) => (pr[i] ? { text: pr[i].text, done: pr[i].done, taskId: pr[i].task?.id, filled: true } : s)),
+    before: pr.map((p) => p.text),
+  });
   const toggle = (i) => {
-    const list = pr.map((p, j) => (j === i ? { ...p, done: !p.done } : p));
-    saveDay(api, days, today, { priorities: list });
-    if (!pr[i].done && list.every((p) => p.done)) toast('Semua prioritas hari ini selesai', 'success');
+    const p = pr[i];
+    const done = !p.done;
+    if (p.task) {
+      api.update('tasks', p.task.id, { done, doneDate: done ? today : null });
+      syncPriority(api, days, today, { ...p.task, done }, true);
+    } else {
+      saveDay(api, days, today, { priorities: prioritiesIn(days[today]).map((x, j) => (j === i ? { ...x, done } : x)) });
+    }
+    if (done && pr.every((x, j) => j === i || x.done)) toast('Semua prioritas hari ini selesai', 'success');
+  };
+  // Prioritas dari versi lama belum punya tugas, jadi dibuatkan saat pertama kali dibuka.
+  const open = (i) => {
+    const p = pr[i];
+    if (p.task) return setEditing(p.task);
+    const entry = entryForDate(api, tasks, p, today);
+    saveDay(api, days, today, { priorities: prioritiesIn(days[today]).map((x, j) => (j === i ? entry : x)) });
+    setEditing(tasks.find((t) => t.id === entry.taskId)
+      || { id: entry.taskId, title: entry.text, type: 'once', dueDate: today, time: null, done: entry.done });
   };
 
-  if (editing || pr.length === 0) {
-    return (
-      <Section title="3 prioritas hari ini" className="s-prio">
-        <div className="prio-form">
-          <p className="note">Pilih maksimal 3 hal terpenting. Sisanya boleh menunggu.</p>
-          {draft.map((t, i) => (
-            <div key={i} className="numbered-input">
-              <span aria-hidden="true">{i + 1}</span>
-              <input value={t} aria-label={`Prioritas ${i + 1}`}
-                onChange={(e) => setDraft((d) => d.map((x, j) => (j === i ? e.target.value : x)))}
-                onKeyDown={(e) => e.key === 'Enter' && save()} />
-            </div>
-          ))}
-          <div className="actions">
-            {editing && <button type="button" className="btn btn-plain" onClick={() => setEditing(false)}>Batal</button>}
-            <button type="button" className="btn btn-primary" onClick={save} disabled={!draft.some((t) => t.trim())}>Simpan prioritas</button>
-          </div>
-        </div>
-      </Section>
-    );
+  if (form || pr.length === 0) {
+    return <PriorityForm today={today} pr={pr} form={form || { slots: emptySlots(), before: [] }} setForm={setForm} />;
   }
   const next = pr.findIndex((p) => !p.done);
   return (
@@ -79,12 +73,82 @@ function Priorities({ today }) {
       action={<button type="button" className="link-btn" onClick={startEdit}>Ubah</button>}>
       <ol className="prio">
         {pr.map((p, i) => (
-          <li key={i}>
+          <li key={p.task?.id || p.text}>
             <Check large checked={p.done} onChange={() => toggle(i)} label={p.text} />
-            <p className={p.done ? 'prio-text done' : 'prio-text'}>{i === next ? <span className="mark">{p.text}</span> : p.text}</p>
+            <div className="row-body">
+              <button type="button" className={p.done ? 'prio-text done' : 'prio-text'} onClick={() => open(i)}>
+                {i === next ? <span className="mark">{p.text}</span> : p.text}
+              </button>
+              {p.task?.dueDate > today && !p.done && <p className="prio-time">Dipindah ke {fmtShort(p.task.dueDate)}</p>}
+              {p.task?.time
+                ? <p className="prio-time"><span className="row-time">{fmtTime(p.task.time)}</span>{!p.done && <ReminderInfo t={p.task} />}</p>
+                : !p.done && <button type="button" className="link-btn prio-remind" aria-label={`Pasang pengingat untuk ${p.text}`} onClick={() => open(i)}>Pasang pengingat</button>}
+            </div>
+            {p.task && !p.done && <CalendarButton t={p.task} onCal={() => setCalFor(p.task)} />}
           </li>
         ))}
       </ol>
+      {editing && <TaskModal today={today} task={editing} onClose={() => setEditing(null)} onCreated={(t) => t.time && setCalFor(t)} />}
+      {calFor && <CalendarModal task={calFor} today={today} onClose={() => setCalFor(null)} />}
+    </Section>
+  );
+}
+
+function PriorityForm({ today, pr, form, setForm }) {
+  const { days, tasks, api } = useData();
+  const { slots, before } = form;
+  const setSlot = (i, slot) => setForm({ before, slots: slots.map((s, j) => (j === i ? slot : s)) });
+  const free = slots.findIndex((s) => !s.text.trim());
+  const choices = free < 0 ? [] : tasks
+    .filter((t) => t.type === 'once' && !t.done && t.dueDate <= today && !slots.some((s) => s.taskId === t.id))
+    .sort((a, b) => a.dueDate.localeCompare(b.dueDate) || byTime(a, b));
+
+  const save = () => {
+    // Prioritas yang ditambahkan dari "Tambah tugas" selagi formulir ini terbuka tetap dipertahankan
+    const added = pr.filter((p) => !before.includes(p.text)).map((p) => ({ ...p, taskId: p.task?.id }));
+    const list = uniqueEntries([...slots, ...added]).map((s) => {
+      const kept = pr.find((p) => p.task && p.task.id === s.taskId);
+      return kept ? toEntry(kept.task) : entryForDate(api, tasks, s, today);
+    });
+    saveDay(api, days, today, { priorities: list });
+    setForm(null);
+  };
+
+  return (
+    <Section title="3 prioritas hari ini" className="s-prio">
+      <div className="prio-form">
+        <p className="note">{pr.length
+          ? 'Prioritas yang dikeluarkan tetap tersimpan di daftar Tugas.'
+          : 'Pilih maksimal 3 hal terpenting. Pengingatnya bisa dipasang setelah disimpan.'}</p>
+        {slots.map((s, i) => (
+          <div key={i} className="numbered-input">
+            <span aria-hidden="true">{i + 1}</span>
+            {s.filled ? (
+              <>
+                <p className="slot-text">{s.text}</p>
+                <button type="button" className="icon-btn" aria-label={`Keluarkan ${s.text} dari prioritas`} onClick={() => setSlot(i, { text: '', focus: true })}><IconClose /></button>
+              </>
+            ) : (
+              <input value={s.text} aria-label={`Prioritas ${i + 1}`} autoFocus={s.focus}
+                onChange={(e) => setSlot(i, { text: e.target.value })}
+                onKeyDown={(e) => e.key === 'Enter' && slots.some((x) => x.text.trim()) && save()} />
+            )}
+          </div>
+        ))}
+        {choices.length > 0 && (
+          <FieldGroup label="Ambil dari tugas yang sudah ada">
+            <div className="chips">
+              {choices.map((t) => (
+                <button key={t.id} type="button" className="chip" onClick={() => setSlot(free, { text: t.title, taskId: t.id, filled: true })}>{t.title}</button>
+              ))}
+            </div>
+          </FieldGroup>
+        )}
+        <div className="actions">
+          {pr.length > 0 && <button type="button" className="btn btn-plain" onClick={() => setForm(null)}>Batal</button>}
+          <button type="button" className="btn btn-primary" onClick={save} disabled={!pr.length && !slots.some((s) => s.text.trim())}>Simpan prioritas</button>
+        </div>
+      </div>
     </Section>
   );
 }
@@ -146,19 +210,26 @@ function TaskTitle({ t }) {
   return <span className="row-title">{t.time && <span className="row-time">{fmtTime(t.time)}</span>}{t.title}</span>;
 }
 
+function ReminderInfo({ t }) {
+  return <span>{t.inCalendar ? 'Diingatkan Kalender iPhone' : 'Diingatkan notifikasi Fokus'}</span>;
+}
+
 function Tasks({ today }) {
-  const { tasks, api } = useData();
+  const { tasks, days, api } = useData();
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState(null);
   const [calFor, setCalFor] = useState(null);
   const [stuck, setStuck] = useState(null);
   const [showUpcoming, setShowUpcoming] = useState(false);
+  // Prioritas hari ini sudah tampil di bagian atas halaman
+  const priorityIds = prioritiesIn(days[today]).map((p) => p.taskId);
   const once = tasks.filter((t) => t.type === 'once');
-  const active = once.filter((t) => !t.done && t.dueDate <= today)
+  const others = once.filter((t) => !priorityIds.includes(t.id));
+  const active = others.filter((t) => !t.done && t.dueDate <= today)
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate) || byTime(a, b));
   const upcoming = once.filter((t) => !t.done && t.dueDate > today)
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate) || byTime(a, b));
-  const doneToday = once.filter((t) => t.done && t.doneDate === today);
+  const doneToday = others.filter((t) => t.done && t.doneDate === today);
 
   const complete = (t) => api.update('tasks', t.id, { done: true, doneDate: today });
   const undo = (t) => api.update('tasks', t.id, { done: false, doneDate: null });
@@ -171,7 +242,7 @@ function Tasks({ today }) {
 
   return (
     <Section title="Tugas" className="s-tasks" action={<button type="button" className="btn" onClick={() => setAdding(true)}>Tambah tugas</button>}>
-      {!active.length && !doneToday.length && <Empty>Tidak ada tugas untuk hari ini.</Empty>}
+      {!active.length && !doneToday.length && <Empty>{priorityIds.length ? 'Tidak ada tugas lain untuk hari ini.' : 'Tidak ada tugas untuk hari ini.'}</Empty>}
       <ul className="rows">
         {active.map((t) => (
           <li key={t.id}>
@@ -182,7 +253,7 @@ function Tasks({ today }) {
                 <span className="meta">
                   {t.dueDate < today && <span className="danger-text">Terlambat sejak {fmtShort(t.dueDate)}</span>}
                   {t.postponeCount > 0 && <span>Ditunda {t.postponeCount}x</span>}
-                  {t.time && <span>{t.inCalendar ? 'Diingatkan Kalender iPhone' : 'Diingatkan notifikasi Fokus'}</span>}
+                  {t.time && <ReminderInfo t={t} />}
                 </span>
               </button>
               {t.postponeCount >= 3 && (
@@ -212,7 +283,7 @@ function Tasks({ today }) {
                   <span className="row-date">{fmtShort(t.dueDate)}</span>
                   <button type="button" className="row-main" onClick={() => setEditing(t)}><TaskTitle t={t} /></button>
                   <CalendarButton t={t} onCal={() => setCalFor(t)} />
-                  <button type="button" className="icon-btn" aria-label={`Hapus ${t.title}`} onClick={() => api.remove('tasks', t.id)}><IconClose /></button>
+                  <button type="button" className="icon-btn" aria-label={`Hapus ${t.title}`} onClick={() => removeTask(api, days, today, t)}><IconClose /></button>
                 </li>
               ))}
             </ul>
@@ -264,38 +335,48 @@ function StuckModal({ task, today, onClose }) {
 }
 
 export function TaskModal({ today, onClose, defaultType = 'once', task, onCreated }) {
-  const { api } = useData();
+  const { api, days } = useData();
   const [type, setType] = useState(task?.type || defaultType);
   const [title, setTitle] = useState(task?.title || '');
   const [due, setDue] = useState(task?.dueDate || today);
   const [time, setTime] = useState(task?.time || '');
   const [daysSel, setDaysSel] = useState(task?.days || [1, 2, 3, 4, 5]);
+  const [prioChoice, setPrioChoice] = useState(null);
+  const todays = prioritiesIn(days[today]);
+  const wasPriority = !!task && todays.some((p) => p.taskId === task.id);
+  const isPriority = prioChoice ?? wasPriority;
+  const full = !wasPriority && todays.length >= MAX_PRIORITIES;
   const save = () => {
     if (!title.trim()) return toast('Isi nama tugas dulu', 'error');
     if (type === 'routine' && !daysSel.length) return toast('Pilih minimal 1 hari', 'error');
     const data = type === 'once'
       ? { title: title.trim(), type, dueDate: due, time: time || null }
       : { title: title.trim(), type, days: [...daysSel].sort(), time: time || null, active: true };
+    const dueToday = type === 'once' && due <= today;
+    const onToday = dueToday ? isPriority && !full : wasPriority && task.dueDate === due;
+    if (onToday && !wasPriority) data.dueDate = today;
     if (task) {
-      const scheduleChanged = task.time !== data.time || (type === 'once' ? task.dueDate !== due : String(task.days) !== String(data.days));
+      const scheduleChanged = (task.time || null) !== data.time || (type === 'once' ? task.dueDate !== data.dueDate : String(task.days) !== String(data.days));
       if (scheduleChanged && task.inCalendar) {
         data.inCalendar = false;
         toast('Jadwal berubah. Hapus acara lama di Kalender iPhone, lalu tambahkan lagi.', 'warn');
       }
       if (scheduleChanged) data.remindedOn = null;
       api.update('tasks', task.id, data);
+      if (type === 'once') syncPriority(api, days, today, { ...task, ...data }, onToday);
       onClose();
       if (scheduleChanged && data.time && onCreated) onCreated({ ...task, ...data });
       return;
     }
     const extra = type === 'once' ? { done: false, postponeCount: 0 } : {};
     const p = api.add('tasks', { ...data, ...extra, inCalendar: false });
+    if (onToday) syncPriority(api, days, today, { id: p.id, ...data, ...extra }, true);
     onClose();
     if (data.time && onCreated && p?.id) onCreated({ id: p.id, ...data, ...extra, inCalendar: false });
   };
   const remove = () => {
     if (!confirm('Hapus tugas ini?')) return;
-    api.remove('tasks', task.id);
+    removeTask(api, days, today, task);
     if (task.inCalendar) toast('Tugas dihapus. Hapus juga acaranya di Kalender iPhone.', 'info');
     onClose();
   };
@@ -332,6 +413,15 @@ export function TaskModal({ today, onClose, defaultType = 'once', task, onCreate
           </FieldGroup>
           <TimeField value={time} onChange={setTime} />
         </>
+      )}
+      {type === 'once' && due <= today && (
+        <div>
+          <label className="checkbox">
+            <input type="checkbox" checked={isPriority && !full} disabled={full} onChange={(e) => setPrioChoice(e.target.checked)} />
+            Masukkan ke 3 prioritas hari ini
+          </label>
+          {full && <p className="note">Sudah ada 3 prioritas. Keluarkan satu dulu lewat tombol Ubah di bagian prioritas.</p>}
+        </div>
       )}
       <p className="note">{time
         ? 'Setelah disimpan, tugas ini bisa ditambahkan ke Kalender iPhone supaya pengingatnya berbunyi tepat waktu.'
